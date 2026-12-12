@@ -1,0 +1,169 @@
+"""End-to-end test of extensions/web.ts.
+
+pi runs in print mode with a scripted model (test/scripted-model.ts) that
+calls one tool. The pages come from a local web server started here, so
+no model, key or internet is needed. The checks read the tool result
+from the session file.
+
+Run from the repository root: python3 test/web.py
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PI = shutil.which("pi")  # resolved once, so tests can change PATH later
+EXTENSION = Path("extensions/web.ts").resolve()
+MODEL = Path("test/scripted-model.ts").resolve()
+
+# ---------------------------------------------------------------- pages
+
+ARTICLE_SENTENCE = "The river carried the boats slowly past the old mill, where the miller still ground flour by hand."
+ARTICLE = f"""<!DOCTYPE html>
+<html><head><title>Test Article</title></head><body>
+<nav>{" ".join(f'<a href="/n{i}">NAVIGATION JUNK</a>' for i in range(20))}</nav>
+<article>
+<h1>Test Article</h1>
+<h2>Section One</h2>
+<p>{ARTICLE_SENTENCE} Every morning the villagers brought their grain, and every evening they carried home sacks of fresh flour for the week ahead.</p>
+<p>The mill had stood on the river for three hundred years. Its wheel turned in every season, slowed only by the deepest winter ice, when the miller rested and repaired the wooden gears.</p>
+<p>Visitors who want to know more can read the <a href="/other.html">other page</a>, which tells the story of the miller's family and the floods that twice nearly carried the mill away.</p>
+</article>
+<footer>Footer text</footer>
+</body></html>"""
+
+LONG = (
+    "<!DOCTYPE html><html><head><title>Long Page</title></head><body><article><h1>Long Page</h1>"
+    + "".join(f"<p>Paragraph {n:04d} holds a line of text that is long enough to fill the page.</p>" for n in range(1, 301))
+    + "</article></body></html>"
+)
+
+LINKS = """<!DOCTYPE html><html><head><title>Links</title></head><body>
+<ul><li><a href="/a">First link</a></li><li><a href="/b">Second link</a></li></ul>
+</body></html>"""
+
+HTML = "text/html; charset=utf-8"
+PAGES = {
+    "/article.html": (HTML, ARTICLE.encode()),
+    "/long.html": (HTML, LONG.encode()),
+    "/links.html": (HTML, LINKS.encode()),
+    "/plain.txt": ("text/plain", b"Plain text line one.\nLine two."),
+    "/image.png": ("image/png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00"),
+}
+
+
+class Pages(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/article.html")
+            self.end_headers()
+            return
+        if self.path not in PAGES:
+            self.send_error(404)
+            return
+        content_type, body = PAGES[self.path]
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Pages)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+BASE = f"http://127.0.0.1:{server.server_port}"
+
+# ---------------------------------------------------------------- pi
+
+tmp = Path(tempfile.mkdtemp())
+agent_dir = tmp / "agent"
+agent_dir.mkdir()
+# Without this, pi retries failed requests with backoff.
+(agent_dir / "settings.json").write_text(json.dumps({"retry": {"enabled": False}}))
+runs = 0
+
+
+def call(name: str, arguments: dict, env: dict | None = None) -> tuple[str, bool]:
+    """Let the scripted model call one tool; return the tool result's text and its error flag."""
+    global runs
+    runs += 1
+    folder = tmp / f"run{runs}"
+    folder.mkdir()
+    subprocess.run(
+        [PI, "--offline", "-e", str(EXTENSION), "-e", str(MODEL), "--model", "scripted/model", "-p", "go"],
+        cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+        env={**os.environ, "PI_CODING_AGENT_DIR": str(agent_dir),
+             "SCRIPTED_CALLS": json.dumps([{"name": name, "arguments": arguments}]), **(env or {})},
+    )
+    for file in (agent_dir / "sessions").glob("*/*.jsonl"):
+        entries = [json.loads(line) for line in file.read_text().splitlines()]
+        if entries[0].get("cwd") != str(folder):
+            continue
+        for e in entries:
+            if e["type"] == "message" and e["message"]["role"] == "toolResult":
+                message = e["message"]
+                text = "".join(part.get("text", "") for part in message["content"])
+                return text, message["isError"]
+    return "", False
+
+
+results = []
+
+
+def check(case: str, condition: bool, text: str) -> None:
+    print(f"PASS {case}" if condition else f"FAIL {case}: got {text[:300]!r}")
+    results.append(condition)
+
+
+def paragraphs(text: str) -> list[int]:
+    return [int(n) for n in re.findall(r"Paragraph (\d{4})", text)]
+
+
+# ---------------------------------------------------------------- web_fetch
+
+text, error = call("web_fetch", {"url": f"{BASE}/article.html"})
+check("F1 article", not error and "Test Article" in text and f"{BASE}/article.html" in text
+      and "## Section One" in text and ARTICLE_SENTENCE in text
+      and "NAVIGATION JUNK" not in text and "[more:" not in text, text)
+check("F2 relative link", f"{BASE}/other.html" in text, text)
+
+first, error = call("web_fetch", {"url": f"{BASE}/long.html"})
+check("F3 long page, first part",
+      re.search(r"\[more: call web_fetch with offset=8000; page is \d{1,3}(,\d{3})+ characters\]", first) is not None, first)
+
+second, error = call("web_fetch", {"url": f"{BASE}/long.html", "offset": 8000})
+check("F4 long page, second part", "offset=16000" in second and paragraphs(first) and paragraphs(second)
+      and paragraphs(second)[0] > paragraphs(first)[-1], second)
+
+text, error = call("web_fetch", {"url": f"{BASE}/long.html", "offset": 10000000})
+check("F5 offset past the end", error and "characters" in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/plain.txt"})
+check("F6 plain text", not error and "Plain text line one." in text and "Line two." in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/image.png"})
+check("F7 image", error and "not a text page" in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/missing.html"})
+check("F8 missing page", error and "404" in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/redirect"})
+check("F9 redirect", "/article.html" in text and "Test Article" in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/links.html"})
+check("F10 page of links", "First link" in text, text)
+
+server.shutdown()
+shutil.rmtree(tmp)
+sys.exit(0 if all(results) else 1)
