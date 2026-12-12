@@ -6,7 +6,7 @@ My setup for the [pi](https://pi.dev) coding agent, as one pi package so every m
 - Web: `web_search` and `web_fetch` tools.
 - Subagent: the `subagent` tool hands a task to an agent with its own context and tools. The `web` agent searches and reads the web.
 - Prompt templates: `/commit` and `/review`.
-- Resources: caps on pi's CPU, memory and processes, and a footer with free RAM, CPU and VRAM.
+- Resources: caps on pi's CPU, memory and processes, a footer with free RAM, CPU and VRAM, and `/quit-all`.
 - Workspace: the session's folder in the terminal title and a start note; `/workspace <path>` moves the session to another folder.
 
 Documentation is in `docs/`.

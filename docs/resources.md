@@ -17,7 +17,7 @@ pi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }
 ```
 
 `systemctl --user status pi.slice` lists the processes in the slice, with their memory and CPU time.
-`systemctl --user stop pi.slice` stops every pi session and everything they run.
+`/quit-all` (`extensions/quit.ts`) quits every pi session in the slice and everything they run, then this pi. If `systemctl` fails, pi shows its error and stays open.
 
 ## Footer
 
@@ -38,4 +38,5 @@ The footer runs only in sessions that show one, not in print mode or in subagent
 
 ```bash
 python3 test/resources.py
+python3 test/quit.py
 ```

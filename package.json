@@ -11,7 +11,8 @@
 			"./extensions/web.ts",
 			"./extensions/subagent.ts",
 			"./extensions/resources.ts",
-			"./extensions/workspace.ts"
+			"./extensions/workspace.ts",
+			"./extensions/quit.ts"
 		],
 		"prompts": [
 			"./prompts"
