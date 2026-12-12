@@ -42,10 +42,17 @@ async function search(pi: ExtensionAPI, query: string, signal?: AbortSignal): Pr
 function parse(html: string, url: string) {
 	// HTML allows leaving out the <body> tag, but linkedom then leaves the body empty.
 	const { document } = parseHTML(/<body[\s>]/i.test(html) ? html : `<html><body>${html}</body></html>`);
+	// Relative addresses count from <base href> when the page has one.
+	let base = url;
+	try {
+		base = new URL(document.querySelector("base[href]")?.getAttribute("href") ?? url, url).href;
+	} catch {
+		// Keep the page's own address when <base href> does not parse.
+	}
 	for (const [selector, attribute] of [["a[href]", "href"], ["img[src]", "src"]]) {
 		for (const element of document.querySelectorAll(selector)) {
 			try {
-				element.setAttribute(attribute, new URL(element.getAttribute(attribute), url).href);
+				element.setAttribute(attribute, new URL(element.getAttribute(attribute), base).href);
 			} catch {
 				// Leave addresses that do not parse as they are.
 			}
@@ -62,15 +69,28 @@ function toMarkdown(html: string, url: string): { title: string; markdown: strin
 		filter: "pre",
 		replacement: (_content, node) => `\n\n\`\`\`\n${(node.textContent ?? "").replace(/\n$/, "")}\n\`\`\`\n\n`,
 	});
+	turndown.remove(["script", "style", "noscript"]);
+	// Turndown leaves spaces at the ends of lines, such as lines of spaces between list items.
+	const markdownOf = (content: string) => turndown.turndown(content).replace(/[ \t]+$/gm, "").trim();
+
 	const document = parse(html, url);
 	const title = (document.title ?? "").trim();
 	const article = new Readability(document).parse();
 	if (article?.content && article.textContent?.trim()) {
-		return { title: article.title?.trim() || title, markdown: turndown.turndown(article.content).trim() };
+		return { title: article.title?.trim() || title, markdown: markdownOf(article.content) };
 	}
 	// Readability changes the document it reads, so convert a fresh copy of the whole body.
-	const body = parse(html, url).body?.innerHTML ?? "";
-	return { title, markdown: turndown.turndown(body).trim() };
+	return { title, markdown: markdownOf(parse(html, url).body?.innerHTML ?? "") };
+}
+
+/** The body as text, in the charset the server names; UTF-8 when it names none or an unknown one. */
+function decode(bytes: ArrayBuffer, contentType: string): string {
+	const charset = /charset=["']?([^;"'\s]+)/i.exec(contentType)?.[1] ?? "utf-8";
+	try {
+		return new TextDecoder(charset).decode(bytes);
+	} catch {
+		return new TextDecoder("utf-8").decode(bytes);
+	}
 }
 
 async function fetchPage(url: string, offset: number, signal?: AbortSignal): Promise<string> {
@@ -81,17 +101,18 @@ async function fetchPage(url: string, offset: number, signal?: AbortSignal): Pro
 	});
 	if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
 
-	const mediaType = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-	let title = "";
-	let markdown: string;
-	if (mediaType === "text/html" || mediaType === "application/xhtml+xml") {
-		({ title, markdown } = toMarkdown(await response.text(), response.url));
-	} else if (mediaType.startsWith("text/")) {
-		markdown = await response.text();
-	} else {
+	const contentType = response.headers.get("content-type") ?? "";
+	const mediaType = contentType.split(";")[0].trim().toLowerCase();
+	const isHtml = mediaType === "text/html" || mediaType === "application/xhtml+xml";
+	const isText = mediaType.startsWith("text/") || /(json|xml|javascript)$/.test(mediaType);
+	if (!isHtml && !isText) {
 		await response.body?.cancel();
 		throw new Error(`not a text page (${mediaType || "no content type"}): ${url}`);
 	}
+	const body = decode(await response.arrayBuffer(), contentType);
+	let title = "";
+	let markdown = body;
+	if (isHtml) ({ title, markdown } = toMarkdown(body, response.url));
 
 	const total = markdown.length.toLocaleString("en-US");
 	if (offset > 0 && offset >= markdown.length) {

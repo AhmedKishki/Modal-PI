@@ -63,8 +63,32 @@ CODE = """<!DOCTYPE html><html><head><title>Code Page</title></head><body><artic
 <p>Each wheel is created once when the mill starts, and it is kept for as long as the mill keeps running.</p>
 </article></body></html>"""
 
+LATIN1 = """<!DOCTYPE html><html><head><title>Mühle</title></head><body><article>
+<p>Die Größe der alten Mühle in Köln überrascht jeden Besucher, und der Müller erzählt gern, wie sein Großvater das Rad gebaut hat.</p>
+</article></body></html>"""
+
+# <base href> changes where relative links point.
+BASE_HREF = """<!DOCTYPE html><html><head><title>Base</title><base href="/docs/"></head><body><article>
+<p>The guide explains how the mill is run day to day, and it is the page every new miller reads first: <a href="guide.html">the guide</a>.</p>
+</article></body></html>"""
+
+# Readability finds no article here, so the whole page is converted.
+SCRIPTS = """<html><body><script>var tracking = {id: 42}</script><style>.x{color:red}</style>
+<noscript>Enable JS</noscript></body></html>"""
+
+# Turndown writes list items holding paragraphs with lines of spaces between them.
+LIST = """<!DOCTYPE html><html><head><title>List</title></head><body><article>
+<p>The mill needs three kinds of care every week, and the miller keeps a list of them on the door so that no task is forgotten.</p>
+<ul><li><p>Grease the gears.</p></li><li><p>Check the wheel.</p></li><li><p>Sweep the floor.</p></li></ul>
+</article></body></html>"""
+
 HTML = "text/html; charset=utf-8"
 PAGES = {
+    "/latin1.html": ("text/html; charset=iso-8859-1", LATIN1.encode("iso-8859-1")),
+    "/base.html": (HTML, BASE_HREF.encode()),
+    "/scripts.html": (HTML, SCRIPTS.encode()),
+    "/list.html": (HTML, LIST.encode()),
+    "/data.json": ("application/json", b'{"name": "mill", "wheels": 1}'),
     "/article.html": (HTML, ARTICLE.encode()),
     "/long.html": (HTML, LONG.encode()),
     "/links.html": (HTML, LINKS.encode()),
@@ -186,6 +210,23 @@ check("F11 page without a body tag", not error and "its text must still reach th
 text, error = call("web_fetch", {"url": f"{BASE}/code.html"})
 check("F12 code block", not error and "```\nclass Wheel:\n    def __init__(self, *args, **kwargs):" in text
       and "self._parts = [1, 2]\n```" in text and "\\_" not in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/latin1.html"})
+check("F13 charset", not error and "Die Größe der alten Mühle in Köln" in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/base.html"})
+check("F14 base address", f"{BASE}/docs/guide.html" in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/scripts.html"})
+check("F15 no script, style or noscript text", not error and "tracking" not in text
+      and "color:red" not in text and "Enable JS" not in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/list.html"})
+check("F16 no trailing spaces", not error and "Grease the gears." in text
+      and re.search(r"[ \t]+$", text, re.M) is None, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/data.json"})
+check("F17 JSON", not error and '{"name": "mill", "wheels": 1}' in text, text)
 
 # ---------------------------------------------------------------- web_search
 

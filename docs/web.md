@@ -15,7 +15,7 @@ Two tools, `web_search` and `web_fetch`, in `extensions/web.ts`. Each call runs 
 
 - Input: `url`, and `offset` (default 0).
 - Returns the page title, its URL and 8,000 characters of Markdown starting at `offset`. When more follows, the last line gives the next offset and the page length: `[more: call web_fetch with offset=8000; page is 23,400 characters]`.
-- Reads HTML and plain text, from any address including `localhost`.
+- Reads HTML and text such as plain text, JSON and XML, in the charset the server names, from any address including `localhost`.
 - HTML becomes Markdown in three steps: linkedom parses the page, Readability picks the article, Turndown writes the Markdown. A page without an article is converted whole.
 - Links and images keep full addresses, so the model can fetch a linked page.
 - Code blocks come out fenced, exactly as written.
