@@ -279,6 +279,41 @@ else:
     text, error = call("web_search", {"query": "old mills"}, {"PATH": no_uv_path})
     check("S4 no uv", error and "web_search needs uv" in text and "docs.astral.sh/uv" in text, text)
 
+# ---------------------------------------------------------------- web-search.py
+
+# A stand-in for the ddgs package: each DDGS().text call returns the next list in FAKE_DDGS_TRIES.
+FAKE_DDGS = """
+import json, os
+_tries = json.loads(os.environ["FAKE_DDGS_TRIES"])
+class DDGS:
+    def text(self, query, max_results=10):
+        return _tries.pop(0)
+"""
+fake_ddgs = tmp / "fake-ddgs" / "ddgs"
+fake_ddgs.mkdir(parents=True)
+(fake_ddgs / "__init__.py").write_text(FAKE_DDGS)
+(fake_ddgs / "exceptions.py").write_text("class DDGSException(Exception):\n    pass\n")
+
+
+def run_script(tries: list) -> list:
+    """Run web-search.py with the stand-in ddgs; return the results it prints, or its error."""
+    out = subprocess.run(
+        [sys.executable, "extensions/web-search.py", "old mills"], capture_output=True, text=True, timeout=30,
+        env={**os.environ, "PYTHONPATH": str(fake_ddgs.parent), "FAKE_DDGS_TRIES": json.dumps(tries)},
+    )
+    return json.loads(out.stdout) if out.returncode == 0 else [out.stderr]
+
+
+BRAVE = {"title": "Brave", "href": "/go/v1/AczJBL8K7NQnax0UVAFeY", "body": "Snippet"}
+AD = {"title": "Ad", "href": "https://www.bing.com/aclick?ld=e8hus33o", "body": "Snippet"}
+PAGE = {"title": "Page", "href": "https://example.com/page", "body": "Snippet"}
+
+got = run_script([[BRAVE, AD, PAGE]])
+check("S5 redirect and ad links dropped", got == [PAGE], json.dumps(got))
+
+got = run_script([[BRAVE, AD], [PAGE]])
+check("S6 searches again when every link is dropped", got == [PAGE], json.dumps(got))
+
 server.shutdown()
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

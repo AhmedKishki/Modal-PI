@@ -7,7 +7,8 @@ Two tools, `web_search` and `web_fetch`, in `extensions/web.ts`. Each call runs 
 - Input: `query`.
 - Returns up to 10 results, each with title, URL and snippet.
 - Runs `extensions/web-search.py` with `uv run --script`. The script uses ddgs, a Python library that sends the query to several search engines (Bing, Brave, DuckDuckGo, Google, Mojeek and others) and merges their results. uv installs ddgs into its cache on first use.
-- When ddgs finds nothing, the script tries once more.
+- Results without a page address are left out: Brave's redirect links (`/go/v1/<token>`) and ads (`https://www.bing.com/aclick?…`).
+- When no result is left, the script tries once more.
 - Queries go from this machine straight to the search engines, with no account or key.
 - One search takes 2.5 to 5 s and about 50 MB.
 

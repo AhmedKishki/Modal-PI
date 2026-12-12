@@ -14,13 +14,21 @@ from ddgs import DDGS
 from ddgs.exceptions import DDGSException
 
 
+def usable(result: dict) -> bool:
+    # Brave links to relative redirects (/go/v1/<token>), ads to bing.com/aclick: neither is a page address.
+    href = result["href"]
+    return href.startswith(("http://", "https://")) and not href.startswith("https://www.bing.com/aclick?")
+
+
 def search(query: str) -> list[dict]:
     # ddgs tries the engines in a random order, so a second try often finds results.
     for _ in range(2):
         try:
-            return DDGS().text(query, max_results=10)
+            results = [result for result in DDGS().text(query, max_results=10) if usable(result)]
         except DDGSException:
-            pass
+            continue
+        if results:
+            return results
     return []
 
 
