@@ -13,25 +13,12 @@ Documentation is in `docs/`.
 
 ## Install
 
-Clone the repository to `~/pi-loadout`, then:
+Clone the repository, then run in it:
 
 ```bash
-cd ~/pi-loadout
-npm install --omit=dev --legacy-peer-deps
-pi install ~/pi-loadout
+./install.sh
 ```
 
-To turn on `grep`, `find` and `ls` as well, add this to `~/.pi/agent/settings.json`:
-
-```json
-"defaultTools": ["+grep", "+find", "+ls"]
-```
-
-For the caps, link the slice and add the `pi` function to `~/.bashrc`:
-
-```bash
-systemctl --user link ~/pi-loadout/systemd/pi.slice
-pi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }
-```
+It installs the npm packages and the pi package, turns on `grep`, `find` and `ls`, links `systemd/pi.slice` and adds the `pi` function to `~/.bashrc`. Running it again changes nothing.
 
 `web_search` needs [uv](https://docs.astral.sh/uv/).
