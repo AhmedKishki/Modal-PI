@@ -49,11 +49,27 @@ LINKS = """<!DOCTYPE html><html><head><title>Links</title></head><body>
 <ul><li><a href="/a">First link</a></li><li><a href="/b">Second link</a></li></ul>
 </body></html>"""
 
+# HTML allows leaving out <html>, <head> and <body>.
+NO_BODY = """<!DOCTYPE html><title>No Body</title><h1>No Body</h1>
+<p>This page leaves out the body tag, which HTML allows, and its text must still reach the model in full.</p>"""
+
+# Code as documentation sites write it: <pre> without <code>.
+CODE = """<!DOCTYPE html><html><head><title>Code Page</title></head><body><article>
+<h1>Code Page</h1>
+<p>The wheel class below keeps its parts in a private list, and the constructor accepts any arguments so that subclasses can pass their own settings.</p>
+<div class="highlight"><pre>class Wheel:
+    def __init__(self, *args, **kwargs):
+        self._parts = [1, 2]</pre></div>
+<p>Each wheel is created once when the mill starts, and it is kept for as long as the mill keeps running.</p>
+</article></body></html>"""
+
 HTML = "text/html; charset=utf-8"
 PAGES = {
     "/article.html": (HTML, ARTICLE.encode()),
     "/long.html": (HTML, LONG.encode()),
     "/links.html": (HTML, LINKS.encode()),
+    "/no-body.html": (HTML, NO_BODY.encode()),
+    "/code.html": (HTML, CODE.encode()),
     "/plain.txt": ("text/plain", b"Plain text line one.\nLine two."),
     "/image.png": ("image/png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\x00"),
 }
@@ -164,6 +180,13 @@ check("F9 redirect", "/article.html" in text and "Test Article" in text, text)
 text, error = call("web_fetch", {"url": f"{BASE}/links.html"})
 check("F10 page of links", "First link" in text, text)
 
+text, error = call("web_fetch", {"url": f"{BASE}/no-body.html"})
+check("F11 page without a body tag", not error and "its text must still reach the model" in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/code.html"})
+check("F12 code block", not error and "```\nclass Wheel:\n    def __init__(self, *args, **kwargs):" in text
+      and "self._parts = [1, 2]\n```" in text and "\\_" not in text, text)
+
 # ---------------------------------------------------------------- web_search
 
 # A fake uv stands in for the search script: it records its arguments and,
@@ -213,7 +236,7 @@ if shutil.which("uv", path=no_uv_path):
     print("SKIP S4 no uv: uv is installed in a system folder")
 else:
     text, error = call("web_search", {"query": "old mills"}, {"PATH": no_uv_path})
-    check("S4 no uv", error and "uv" in text, text)
+    check("S4 no uv", error and "web_search needs uv" in text and "docs.astral.sh/uv" in text, text)
 
 server.shutdown()
 shutil.rmtree(tmp)

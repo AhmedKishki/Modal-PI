@@ -23,14 +23,9 @@ const FETCH_TIMEOUT_MS = 30_000;
 type SearchResult = { title: string; href: string; body: string };
 
 async function search(pi: ExtensionAPI, query: string, signal?: AbortSignal): Promise<string> {
-	let result: Awaited<ReturnType<ExtensionAPI["exec"]>>;
-	try {
-		result = await pi.exec("uv", ["run", "--script", SEARCH_SCRIPT, query], { signal, timeout: SEARCH_TIMEOUT_MS });
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(UV_MISSING);
-		throw error;
-	}
-	if (result.code === 127) throw new Error(UV_MISSING);
+	const result = await pi.exec("uv", ["run", "--script", SEARCH_SCRIPT, query], { signal, timeout: SEARCH_TIMEOUT_MS });
+	// pi.exec reports a command it cannot start through stderr, as "spawn <command> ENOENT".
+	if (result.stderr.startsWith("spawn uv ENOENT")) throw new Error(UV_MISSING);
 	if (result.code !== 0) {
 		const lastLine = result.stderr.trim().split("\n").pop();
 		throw new Error(`web_search failed: ${lastLine || `exit code ${result.code}`}`);
@@ -45,7 +40,8 @@ async function search(pi: ExtensionAPI, query: string, signal?: AbortSignal): Pr
 
 /** Parse HTML and make every link and image address absolute, so the model can follow it. */
 function parse(html: string, url: string) {
-	const { document } = parseHTML(html);
+	// HTML allows leaving out the <body> tag, but linkedom then leaves the body empty.
+	const { document } = parseHTML(/<body[\s>]/i.test(html) ? html : `<html><body>${html}</body></html>`);
 	for (const [selector, attribute] of [["a[href]", "href"], ["img[src]", "src"]]) {
 		for (const element of document.querySelectorAll(selector)) {
 			try {
@@ -61,6 +57,11 @@ function parse(html: string, url: string) {
 /** The page's title and its content as Markdown. */
 function toMarkdown(html: string, url: string): { title: string; markdown: string } {
 	const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
+	// Documentation sites write code as <pre> without <code>: keep every <pre> fenced and unescaped.
+	turndown.addRule("pre", {
+		filter: "pre",
+		replacement: (_content, node) => `\n\n\`\`\`\n${(node.textContent ?? "").replace(/\n$/, "")}\n\`\`\`\n\n`,
+	});
 	const document = parse(html, url);
 	const title = (document.title ?? "").trim();
 	const article = new Readability(document).parse();

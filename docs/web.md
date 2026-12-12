@@ -18,6 +18,7 @@ Two tools, `web_search` and `web_fetch`, in `extensions/web.ts`. Each call runs 
 - Reads HTML and plain text, from any address including `localhost`.
 - HTML becomes Markdown in three steps: linkedom parses the page, Readability picks the article, Turndown writes the Markdown. A page without an article is converted whole.
 - Links and images keep full addresses, so the model can fetch a linked page.
+- Code blocks come out fenced, exactly as written.
 
 ## Requirements
 
