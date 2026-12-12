@@ -8,13 +8,13 @@ Run from the repository root: python3 test/resources.py
 
 import json
 import os
+import queue
 import re
-import select
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
+import threading
 from pathlib import Path
 
 PI = shutil.which("pi")
@@ -38,16 +38,16 @@ def footer(command: list[str], env: dict) -> str:
     proc = subprocess.Popen([*command, PI, "--mode", "rpc", "--no-session", *EXTENSIONS, "--model", "scripted/model"],
                             cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             text=True, env=env)
-    deadline = time.time() + 20
+    lines = queue.Queue()
+    threading.Thread(target=lambda: [lines.put(line) for line in proc.stdout], daemon=True).start()
     text = ""
-    while not text and time.time() < deadline:
-        if select.select([proc.stdout], [], [], deadline - time.time())[0]:
-            line = proc.stdout.readline()
-            if not line:
-                break
-            message = json.loads(line)
-            if message.get("method") == "setStatus" and message.get("statusKey") == "resources":
-                text = message.get("statusText") or ""
+    while not text:
+        try:
+            message = json.loads(lines.get(timeout=20))
+        except queue.Empty:
+            break
+        if message.get("method") == "setStatus" and message.get("statusKey") == "resources":
+            text = message.get("statusText") or ""
     proc.terminate()
     proc.wait(timeout=10)
     return text
