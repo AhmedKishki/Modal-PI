@@ -10,14 +10,9 @@
 - `MemorySwapMax=0`: the slice does not swap.
 - `TasksMax=5%`: at most 5% of the system's task limit.
 
-The function starts pi in the slice at nice 19, the lowest CPU and disk priority:
+The function runs pi at nice 19, the lowest CPU and disk priority.
 
-```bash
-pi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }
-```
-
-`systemctl --user status pi.slice` lists the processes in the slice, with their memory and CPU time.
-`/quit-all` (`extensions/quit.ts`) quits every pi session in the slice and everything they run, then this pi. If `systemctl` fails, pi shows its error and stays open.
+`/quit-all` (`extensions/quit.ts`) quits every pi session in the slice and everything they run.
 
 ## Footer
 
@@ -30,9 +25,7 @@ pi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }
 - Processes: in `pi.slice`, shown when pi runs in it.
 - RAM: available memory, no more than `pi.slice` has left under its cap.
 - CPU: idle share of all CPUs.
-- VRAM: free memory of all NVIDIA GPUs, from `nvidia-smi`, shown when `nvidia-smi` runs.
-
-The footer runs only in sessions that show one, not in print mode or in subagents.
+- VRAM: free memory of NVIDIA GPUs, shown when `nvidia-smi` runs.
 
 ## Test
 
