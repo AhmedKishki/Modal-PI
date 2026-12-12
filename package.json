@@ -8,7 +8,11 @@
 	"pi": {
 		"extensions": [
 			"./extensions/personality.ts",
-			"./extensions/web.ts"
+			"./extensions/web.ts",
+			"./extensions/subagent.ts"
+		],
+		"prompts": [
+			"./prompts"
 		]
 	},
 	"peerDependencies": {
