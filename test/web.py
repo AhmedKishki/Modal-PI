@@ -164,6 +164,57 @@ check("F9 redirect", "/article.html" in text and "Test Article" in text, text)
 text, error = call("web_fetch", {"url": f"{BASE}/links.html"})
 check("F10 page of links", "First link" in text, text)
 
+# ---------------------------------------------------------------- web_search
+
+# A fake uv stands in for the search script: it records its arguments and,
+# depending on FAKE_UV, prints 12 results, prints none, or fails.
+FAKE_UV = """#!/usr/bin/env python3
+import json, os, sys
+with open(os.environ["FAKE_UV_ARGS"], "w") as f:
+    json.dump(sys.argv[1:], f)
+mode = os.environ["FAKE_UV"]
+if mode == "results":
+    print(json.dumps([{"title": f"Result {n}", "href": f"https://example.com/{n}", "body": f"Snippet {n}"}
+                      for n in range(1, 13)]))
+elif mode == "empty":
+    print("[]")
+else:
+    sys.exit("boom")
+"""
+fake_bin = tmp / "bin"
+fake_bin.mkdir()
+(fake_bin / "uv").write_text(FAKE_UV)
+(fake_bin / "uv").chmod(0o755)
+uv_args = tmp / "uv-args.json"
+# Leaves out the folder of the real uv (often also pi's folder; pi runs by its full path).
+no_uv_path = os.pathsep.join([str(Path(shutil.which("node")).parent), "/usr/bin", "/bin"])
+fake_uv_path = os.pathsep.join([str(fake_bin), no_uv_path])
+
+
+def search(query: str, mode: str) -> tuple[str, bool]:
+    return call("web_search", {"query": query},
+                {"PATH": fake_uv_path, "FAKE_UV": mode, "FAKE_UV_ARGS": str(uv_args)})
+
+
+text, error = search("old mills", "results")
+args = json.loads(uv_args.read_text()) if uv_args.exists() else []
+check("S1 results", not error and "1. Result 1" in text and "https://example.com/1" in text
+      and "Snippet 1" in text and "10. Result 10" in text and "Result 11" not in text
+      and len(args) == 4 and args[:2] == ["run", "--script"]
+      and args[2].endswith("extensions/web-search.py") and args[3] == "old mills", f"{text} / args {args}")
+
+text, error = search("old mills", "empty")
+check("S2 nothing found", not error and "No results" in text, text)
+
+text, error = search("old mills", "fail")
+check("S3 failure", error and "boom" in text, text)
+
+if shutil.which("uv", path=no_uv_path):
+    print("SKIP S4 no uv: uv is installed in a system folder")
+else:
+    text, error = call("web_search", {"query": "old mills"}, {"PATH": no_uv_path})
+    check("S4 no uv", error and "uv" in text, text)
+
 server.shutdown()
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

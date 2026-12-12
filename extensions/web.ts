@@ -1,18 +1,47 @@
 /**
  * Web tools.
  *
+ * web_search: runs web-search.py (ddgs) with uv and lists up to 10 results.
  * web_fetch: downloads a page and returns it as Markdown, 8,000 characters at a time.
  * HTML goes through linkedom (parse), Readability (pick the article) and Turndown (Markdown).
  */
 
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Readability } from "@mozilla/readability";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
 import { Type } from "typebox";
 
+const SEARCH_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "web-search.py");
+const SEARCH_TIMEOUT_MS = 60_000;
+const UV_MISSING = "web_search needs uv: https://docs.astral.sh/uv/";
 const PAGE_SIZE = 8000;
 const FETCH_TIMEOUT_MS = 30_000;
+
+type SearchResult = { title: string; href: string; body: string };
+
+async function search(pi: ExtensionAPI, query: string, signal?: AbortSignal): Promise<string> {
+	let result: Awaited<ReturnType<ExtensionAPI["exec"]>>;
+	try {
+		result = await pi.exec("uv", ["run", "--script", SEARCH_SCRIPT, query], { signal, timeout: SEARCH_TIMEOUT_MS });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error(UV_MISSING);
+		throw error;
+	}
+	if (result.code === 127) throw new Error(UV_MISSING);
+	if (result.code !== 0) {
+		const lastLine = result.stderr.trim().split("\n").pop();
+		throw new Error(`web_search failed: ${lastLine || `exit code ${result.code}`}`);
+	}
+	const results: SearchResult[] = JSON.parse(result.stdout);
+	if (results.length === 0) return `No results for "${query}".`;
+	return results
+		.slice(0, 10)
+		.map((r, i) => `${i + 1}. ${r.title}\n   ${r.href}\n   ${r.body}`)
+		.join("\n\n");
+}
 
 /** Parse HTML and make every link and image address absolute, so the model can follow it. */
 function parse(html: string, url: string) {
@@ -75,6 +104,21 @@ async function fetchPage(url: string, offset: number, signal?: AbortSignal): Pro
 }
 
 export default function (pi: ExtensionAPI) {
+	pi.registerTool({
+		name: "web_search",
+		label: "Web search",
+		description: "Search the web. Returns up to 10 results, each with title, URL and snippet.",
+		promptSnippet: "Search the web",
+		promptGuidelines: ["Use web_fetch to read a page found with web_search."],
+		parameters: Type.Object({
+			query: Type.String({ description: "What to search for" }),
+		}),
+		async execute(_toolCallId, params, signal) {
+			const text = await search(pi, params.query, signal);
+			return { content: [{ type: "text", text }], details: undefined };
+		},
+	});
+
 	pi.registerTool({
 		name: "web_fetch",
 		label: "Web fetch",
