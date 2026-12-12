@@ -1,0 +1,9 @@
+[Unit]
+Description=pi sessions and everything they run
+
+[Slice]
+CPUWeight=idle
+MemoryHigh=40%
+MemoryMax=50%
+MemorySwapMax=0
+TasksMax=5%

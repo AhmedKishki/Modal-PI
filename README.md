@@ -6,6 +6,7 @@ My setup for the [pi](https://pi.dev) coding agent, as one pi package so every m
 - Web: `web_search` and `web_fetch` tools.
 - Subagent: the `subagent` tool hands a task to an agent with its own context and tools. The `web` agent searches and reads the web.
 - Prompt templates: `/commit` and `/review`.
+- Resources: caps on pi's CPU, memory and processes, and a footer with free RAM, CPU and VRAM.
 
 Documentation is in `docs/`.
 
@@ -23,6 +24,13 @@ pi starts every session with `read`, `bash`, `edit` and `write`. To add `grep`, 
 
 ```json
 "defaultTools": ["+grep", "+find", "+ls"]
+```
+
+For the caps, link the slice and add the `pi` function to `~/.bashrc`:
+
+```bash
+systemctl --user link ~/pi-loadout/systemd/pi.slice
+pi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }
 ```
 
 `web_search` needs [uv](https://docs.astral.sh/uv/).
