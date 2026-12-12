@@ -17,6 +17,7 @@ pi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }
 ```
 
 `systemctl --user status pi.slice` lists the processes in the slice, with their memory and CPU time.
+`systemctl --user stop pi.slice` stops every pi session and everything they run.
 
 ## Footer
 

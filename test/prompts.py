@@ -58,16 +58,20 @@ def check(case: str, condition: bool, text: str) -> None:
 
 text = sent("/commit")
 check("C1 commit", "git diff --staged" in text and "one subject line" in text
-      and "wait for my approval before committing" in text, text)
+      and "wait for my approval before committing" in text and "  " not in text, text)
 
 text = sent("/commit mention the issue number")
 check("C2 commit with a hint", "mention the issue number" in text and "wait for my approval" in text, text)
 
 text = sent("/review")
-check("R1 review", "git diff" in text and "focusing on correctness" in text and "Change nothing" in text, text)
+check("R1 review", "`git status`" in text and "`git diff HEAD`" in text and "focusing on correctness" in text
+      and "Change nothing" in text, text)
 
 text = sent("/review security")
 check("R2 review with a focus", "focusing on security" in text and "correctness" not in text, text)
+
+text = sent("/review error handling")
+check("R3 review with a focus of several words", "focusing on error handling." in text, text)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

@@ -3,7 +3,7 @@
 Each file in `prompts/` is a slash command. pi puts the arguments into the template and sends the result as your message.
 
 - `/commit [hint]`: writes a commit message for the staged changes, one subject line and a short body only if needed, then waits for your approval before committing.
-- `/review [focus]`: reviews the uncommitted changes, focusing on correctness unless you name a focus, and lists each issue with file and line. It changes nothing.
+- `/review [focus]`: reviews the uncommitted changes, staged and new files included, focusing on correctness unless you name a focus, and lists each issue with file and line. It changes nothing.
 
 ## Test
 
