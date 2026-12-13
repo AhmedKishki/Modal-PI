@@ -1,0 +1,9 @@
+[Unit]
+Description=llama.cpp router for pi
+
+[Service]
+Slice=pi.slice
+ExecStart=%h/.local/bin/llama serve --host 127.0.0.1
+
+[Install]
+WantedBy=default.target

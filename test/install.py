@@ -56,6 +56,8 @@ check("I5 pi.slice linked", ["systemctl", str(REPO), "--user", "link", str(REPO 
       and ["systemctl", str(REPO), "--user", "daemon-reload"] in logged, logged)
 check("I6 pi function in ~/.bashrc, once",
       bashrc.count('pi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }') == 1, bashrc)
+check("I7 llama.service enabled and started",
+      ["systemctl", str(REPO), "--user", "enable", "--now", str(REPO / "systemd" / "llama.service")] in logged, logged)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)
