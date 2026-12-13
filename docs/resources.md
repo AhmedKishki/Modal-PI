@@ -14,7 +14,7 @@ The function runs pi at nice 19, the lowest CPU and disk priority.
 
 `/quit-all` (`extensions/quit.ts`) quits every pi session in the slice and everything they run.
 
-`systemd/llama.service` runs the llama.cpp router (`llama serve`, port 9931) in the slice from login on, so `/quit-all` stops it too.
+`systemd/llama.service` runs the llama.cpp router (`llama serve`, port 9931) in the slice from login on, so `/quit-all` stops it too. `systemctl --user start llama.service` starts it again.
 
 ## Footer
 

@@ -12,7 +12,8 @@
 			"./extensions/subagent.ts",
 			"./extensions/resources.ts",
 			"./extensions/workspace.ts",
-			"./extensions/quit.ts"
+			"./extensions/quit.ts",
+			"./extensions/ebook-reader.ts"
 		],
 		"prompts": [
 			"./prompts"
