@@ -8,7 +8,7 @@ My setup for the [pi](https://pi.dev) coding agent, as one pi package.
 - Prompt templates: `/commit` and `/review`.
 - Resources: caps on pi's CPU, memory and processes, the llama.cpp router inside them, a footer with free RAM, CPU and VRAM, and `/quit-all`.
 - Workspace: the session's folder in the terminal title; `/workspace <path>` moves the session.
-- Ebook reader: `ebook_reader` searches and reads a PDF, EPUB or Markdown book with [ebook-hero](https://github.com/AhmedKishki/ebook-hero).
+- Ebook reader, a work in progress: `ebook_reader` searches and reads a PDF, EPUB or Markdown book with [ebook-hero](https://github.com/AhmedKishki/ebook-hero).
 
 Documentation is in `docs/`.
 

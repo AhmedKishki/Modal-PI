@@ -28,7 +28,16 @@ fake_bin.mkdir()
 import json, os, sys
 if "missing.pdf" in sys.argv:
     sys.exit("error: missing.pdf: No such file or directory")
+if sys.argv[1] == "verify":
+    print("none; closest passage 3")
+    sys.exit(3)
 print(json.dumps([os.getcwd(), *sys.argv[1:]]))
+if sys.argv[1] == "outline":
+    for n in range(3000):
+        print(f"[{n}] entry {n}")
+print("embedding 1/2", file=sys.stderr)
+print("embedding 2/2", file=sys.stderr)
+print("WARN a log line", file=sys.stderr)
 print("next: --cursor 7", file=sys.stderr)
 """)
 (fake_bin / "ebook-hero").chmod(0o755)
@@ -72,7 +81,8 @@ def check(case: str, condition: bool, text) -> None:
 folder, text, error = call({"book": "book.pdf", "command": "search", "args": ["why does it change", "--top-k", "3"]}, WITH_STAND_IN)
 check("R1 runs ebook-hero <command> <book> <args> in the session folder",
       not error and text.startswith(json.dumps([str(folder), "search", "book.pdf", "why does it change", "--top-k", "3"])), text)
-check("R2 stderr notes follow the output", not error and text.endswith("\n\nnext: --cursor 7"), text)
+check("R2 of stderr, only the next: line follows the output",
+      not error and text.endswith("\n\nnext: --cursor 7") and "embedding" not in text and "WARN" not in text, text)
 
 folder, text, error = call({"book": "book.pdf", "command": "info"}, WITH_STAND_IN)
 check("R3 args are optional", not error and text.startswith(json.dumps([str(folder), "info", "book.pdf"])), text)
@@ -83,6 +93,14 @@ check("R4 a failed command is an error with its last line",
 
 _, text, error = call({"book": "book.pdf", "command": "info"}, WITHOUT)
 check("R5 without ebook-hero, the error says how to install it", error and "ebook_reader needs ebook-hero" in text, text)
+
+_, text, error = call({"book": "book.pdf", "command": "verify", "args": ["a quote not in the book"]}, WITH_STAND_IN)
+check("R6 verify's verdict none (exit code 3) is a result", not error and text == "none; closest passage 3", text)
+
+_, text, error = call({"book": "book.pdf", "command": "outline"}, WITH_STAND_IN)
+check("R7 a long output is cut at 2000 lines with a note, and the next: line follows",
+      not error and "\n[1998] entry 1998\n\n[Output cut at 2000 lines or 50.0KB: 2000 of 3001 lines," in text
+      and "[1999] entry" not in text and text.endswith("\n\nnext: --cursor 7"), text)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)
