@@ -1,17 +1,14 @@
 #!/bin/sh
-# Installs the loadout from this folder: uv, llama.cpp, Rust and ebook-hero when they are missing,
-# its npm packages, the pi package, grep, find and ls in every session, the pi.slice caps, the
-# llama.cpp router and the pi function in ~/.bashrc. Running it again changes nothing.
+# Installs the loadout from this folder: uv and llama.cpp when they are missing, its npm packages,
+# the pi package, grep, find and ls in every session, the pi.slice caps, the llama.cpp router and
+# the pi function in ~/.bashrc. Running it again changes nothing.
 set -e
 cd "$(dirname "$0")"
 
-# The installers put uv and llama in ~/.local/bin, cargo and ebook-hero in ~/.cargo/bin.
-PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+# The installers put uv and llama in ~/.local/bin.
+PATH="$HOME/.local/bin:$PATH"
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 [ -x "$HOME/.local/bin/llama" ] || curl -LsSf https://llama.app/install.sh | sh
-command -v cargo >/dev/null || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
-command -v ebook-hero >/dev/null ||
-	cargo install --locked --git https://github.com/AhmedKishki/ebook-hero --branch ebook-reader
 
 npm install --omit=dev --legacy-peer-deps
 pi install "$PWD"
