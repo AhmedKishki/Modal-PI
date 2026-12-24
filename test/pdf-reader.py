@@ -1,9 +1,8 @@
 """End-to-end test of extensions/pdf-reader.ts.
 
 pi runs in print mode with a scripted model (test/scripted-model.ts) that calls pdf_reader once.
-A stand-in for pdftotext prints its folder and arguments, then one line per page, each page ended
-with a form feed as pdftotext ends it, so no PDF is needed. The checks read the tool result from
-the session file.
+Stand-ins check Poppler invocation and output truncation. A two-page fixture checks real Poppler
+when installed. The checks read the tool result from the session file.
 
 Run from the repository root: python3 test/pdf-reader.py
 """
@@ -16,7 +15,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-# pi by its real path: through its symlink the launcher needs readlink, which PATH lacks in R7.
+sys.dont_write_bytecode = True
+from pdf_fixture import sample_pdf
+
+# pi by its real path: through its symlink the launcher needs readlink on PATH.
 PI = str(Path(shutil.which("pi")).resolve())
 EXTENSIONS = ["-e", str(Path("extensions/pdf-reader.ts").resolve()), "-e", str(Path("test/scripted-model.ts").resolve())]
 
@@ -26,22 +28,28 @@ agent_dir.mkdir()
 (agent_dir / "settings.json").write_text(json.dumps({"retry": {"enabled": False}}))
 fake_bin = tmp / "bin"
 fake_bin.mkdir()
+(fake_bin / "pdfinfo").write_text("#!/usr/bin/env python3\nprint('Pages: 230')\n")
 (fake_bin / "pdftotext").write_text("""#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
-if "missing.pdf" in args:
+book = os.path.basename(args[-2])
+if book == "missing.pdf":
     sys.exit("I/O Error: Couldn't open file 'missing.pdf': No such file or directory.")
 first, last = int(args[args.index("-f") + 1]), int(args[args.index("-l") + 1])
-print(json.dumps([os.getcwd(), *args]))
+if book == "book.pdf":
+    print(json.dumps([os.getcwd(), *args]))
 for n in range(first, last + 1):
     print(f"text of page {n}")
-    if "long.pdf" in args:
+    if book == "long.pdf":
         for i in range(3000):
             print(i)
+    if book == "long-line.pdf":
+        print("🍃" * 14000)
     print("\\f", end="")
 """)
-(fake_bin / "pdftotext").chmod(0o755)
-# PATH with the stand-in, and PATH with only node: /bin and /usr/bin hold the real pdftotext.
+for command in ("pdfinfo", "pdftotext"):
+    (fake_bin / command).chmod(0o755)
+# PATH with the stand-ins, and PATH with only node: /bin and /usr/bin hold real Poppler.
 WITH_STAND_IN = os.pathsep.join([str(fake_bin), os.environ["PATH"]])
 WITHOUT = str(Path(shutil.which("node")).parent)
 runs = 0
@@ -80,12 +88,12 @@ def check(case: str, condition: bool, text) -> None:
 
 folder, text, error = call({"book": "book.pdf", "pages": "221-223"}, WITH_STAND_IN)
 check("R1 runs pdftotext -layout -f <first> -l <last> <book> - in the session folder",
-      not error and text.startswith("--- page 221 ---\n" + json.dumps([str(folder), "-layout", "-f", "221", "-l", "223", "book.pdf", "-"])), text)
+      not error and text.startswith("PDF pages: 230\n\n--- page 221 ---\n" + json.dumps([str(folder), "-layout", "-f", "221", "-l", "223", str(folder / "book.pdf"), "-"])), text)
 check("R2 each page starts with its number",
       not error and text.endswith("text of page 221\n\n--- page 222 ---\ntext of page 222\n\n--- page 223 ---\ntext of page 223"), text)
 
 folder, text, error = call({"book": "book.pdf", "pages": "7"}, WITH_STAND_IN)
-check("R3 one page", not error and json.dumps([str(folder), "-layout", "-f", "7", "-l", "7", "book.pdf", "-"]) in text, text)
+check("R3 one page", not error and json.dumps([str(folder), "-layout", "-f", "7", "-l", "7", str(folder / "book.pdf"), "-"]) in text, text)
 
 _, text, error = call({"book": "book.pdf", "pages": "seven"}, WITH_STAND_IN)
 check("R4 pages that are not a page or a range are an error", error and 'pages must be a page or a range' in text, text)
@@ -94,12 +102,42 @@ _, text, error = call({"book": "missing.pdf", "pages": "1"}, WITH_STAND_IN)
 check("R5 a failed command is an error with its last line",
       error and "pdftotext failed: I/O Error: Couldn't open file 'missing.pdf': No such file or directory." in text, text)
 
-_, text, error = call({"book": "long.pdf", "pages": "1"}, WITH_STAND_IN)
-check("R6 a long output is cut at 2000 lines with a note",
-      not error and "\n1996\n\n[Output cut at 2000 lines or 50.0KB: 2000 of 3003 lines," in text and "\n1997" not in text, text)
+long_args = {"book": str(tmp / "long.pdf"), "pages": "1"}
+_, text, error = call(long_args, WITH_STAND_IN)
+part, _, note = text.rpartition("\n\n[Output cut")
+check("R6 a long output is cut at 2000 lines with a continuation",
+      not error and part.endswith("\n1997") and "offset=" in note, text)
+if "offset=" in note:
+    offset = int(note.split("offset=")[1].split()[0])
+    _, continued, error = call({**long_args, "offset": offset}, WITH_STAND_IN)
+    check("R6b continuation resumes at the next line", not error and "\n1998\n1999\n" in continued and continued.endswith("2999"), continued)
+
+wide_args = {"book": "long-line.pdf", "pages": "1"}
+_, text, error = call(wide_args, WITH_STAND_IN)
+wide_offset = len("--- page 1 ---\ntext of page 1")
+check("R6c stops before an oversized line", not error and f"offset={wide_offset} " in text, text)
+_, text, error = call({**wide_args, "offset": wide_offset}, WITH_STAND_IN)
+check("R6d oversized line still returns text and advances", not error and "🍃🍃" in text and "\ufffd" not in text
+      and f"use the same pages with offset={wide_offset + 12799} " in text, text)
 
 _, text, error = call({"book": "book.pdf", "pages": "1"}, WITHOUT)
-check("R7 without pdftotext, the error says how to install it", error and "pdf_reader needs pdftotext: install poppler-utils" in text, text)
+check("R7 without Poppler, the error says how to install it", error and "PDF reading needs pdfinfo: install poppler-utils" in text, text)
+
+for pages, expected in [("0", "positive"), ("1-0", "ascending"), ("2-1", "ascending"),
+                        ("9007199254740993", "positive"), ("1-21", "at most 20"), ("229-231", "PDF has 230 pages")]:
+    _, text, error = call({"book": "book.pdf", "pages": pages}, WITH_STAND_IN)
+    check(f"R8 invalid range {pages}", error and expected in text and "--- page" not in text, text)
+
+if shutil.which("pdftotext") and shutil.which("pdfinfo"):
+    pdf = tmp / "sample.pdf"
+    pdf.write_bytes(sample_pdf())
+    for pages, expected in [("0", "positive"), ("1-3", "PDF has 2 pages")]:
+        _, text, error = call({"book": str(pdf), "pages": pages}, os.environ["PATH"])
+        check(f"R9 real PDF rejects {pages}", error and expected in text and "Fixture page" not in text, text)
+    _, text, error = call({"book": str(pdf), "pages": "2"}, os.environ["PATH"])
+    check("R10 real PDF reads exactly page 2", not error and text == "PDF pages: 2\n\n--- page 2 ---\nFixture page two.", text)
+else:
+    print("SKIP R9–R10: pdfinfo and pdftotext are needed for the real PDF checks")
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

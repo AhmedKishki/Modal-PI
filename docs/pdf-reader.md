@@ -1,15 +1,15 @@
 # PDF reader
 
-`pdf_reader`, in `extensions/pdf-reader.ts`, prints pages of a PDF as text with poppler's `pdftotext`, in the session's folder:
+`pdf_reader` prints pages from a local PDF, resolving relative paths in the session's folder. It uses Poppler's `pdfinfo` for the page count and `pdftotext` for the text:
 
 ```text
 pdftotext -layout -f <first> -l <last> <book> -
 ```
 
-- Input: `book`, the PDF, and `pages`, a page or a range such as `221` or `221-223`, counted in the file from 1.
-- `-layout` keeps a formula's symbols where they are printed: a sum's limits above and below it, a fraction's numerator over its denominator. Sub- and superscripts stand on the line, as `𝑦𝑗` for y_j.
-- Each page starts with `--- page N ---`. Output is cut at 2000 lines or 50KB with a note.
-- A failed command returns the last line of its stderr as the error. Without `pdftotext`, the error says to install `poppler-utils`.
+- Pass `book` and `pages`: a single page or range like `221` or `221-223`. Page numbers are 1-based file positions, not printed labels. Invalid or out-of-bounds ranges are rejected; request at most 20 pages at a time.
+- `-layout` keeps the spacing of the extracted text. It is useful for formulas and tables but is not a visual rendering. Pages without extractable text are marked; scans are not OCR'd.
+- The result gives the PDF's page count and marks each page with `--- page N ---`. Above 2,000 lines or 50 KiB, call again with the same `book` and `pages` and the reported `offset`.
+- Requires `pdfinfo` and `pdftotext` from `poppler-utils`. For HTTP(S) PDFs, use [`web_fetch`](web.md#web_fetch).
 
 ## Test
 

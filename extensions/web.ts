@@ -2,10 +2,12 @@
  * Web tools.
  *
  * web_search: runs web-search.py (ddgs) with uv and lists up to 10 results.
- * web_fetch: downloads a page and returns it as Markdown, 8,000 characters at a time.
+ * web_fetch: reads HTML and text in 8,000-character chunks, or reads pages of a PDF with Poppler.
  * HTML goes through linkedom (parse), Readability (pick the article) and Turndown (Markdown).
  */
 
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readability } from "@mozilla/readability";
@@ -13,12 +15,15 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
 import { Type } from "typebox";
+import { PDF_TEXT_LIMIT, readPdfText } from "./pdf-text.ts";
 
 const SEARCH_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "web-search.py");
 const SEARCH_TIMEOUT_MS = 60_000;
 const UV_MISSING = "web_search needs uv: https://docs.astral.sh/uv/";
 const PAGE_SIZE = 8000;
 const FETCH_TIMEOUT_MS = 30_000;
+const MAX_TEXT_MIB = 5;
+const MAX_PDF_MIB = 20;
 
 type SearchResult = { title: string; href: string; body: string };
 
@@ -83,8 +88,36 @@ function toMarkdown(html: string, url: string): { title: string; markdown: strin
 	return { title, markdown: markdownOf(parse(html, url).body?.innerHTML ?? "") };
 }
 
+/** Enforce the byte limit while reading; a response can omit or understate its length. */
+async function readBody(response: Response, maxMiB: number): Promise<Buffer> {
+	const maxBytes = maxMiB * 1024 * 1024;
+	const tooLarge = `response exceeds ${maxMiB} MiB: ${response.url}`;
+	if (Number(response.headers.get("content-length")) > maxBytes) {
+		await response.body?.cancel();
+		throw new Error(tooLarge);
+	}
+	const reader = response.body?.getReader();
+	if (!reader) return Buffer.alloc(0);
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) return Buffer.concat(chunks, size);
+			size += value.byteLength;
+			if (size > maxBytes) {
+				await reader.cancel();
+				throw new Error(tooLarge);
+			}
+			chunks.push(value);
+		}
+	} finally {
+		reader.releaseLock();
+	}
+}
+
 /** The body as text, in the charset the server names; UTF-8 when it names none or an unknown one. */
-function decode(bytes: ArrayBuffer, contentType: string): string {
+function decode(bytes: Uint8Array, contentType: string): string {
 	const charset = /charset=["']?([^;"'\s]+)/i.exec(contentType)?.[1] ?? "utf-8";
 	try {
 		return new TextDecoder(charset).decode(bytes);
@@ -93,23 +126,49 @@ function decode(bytes: ArrayBuffer, contentType: string): string {
 	}
 }
 
-async function fetchPage(url: string, offset: number, signal?: AbortSignal): Promise<string> {
+async function readWebPdf(pi: ExtensionAPI, response: Response, pages: string, offset: number, signal?: AbortSignal): Promise<string> {
+	const body = await readBody(response, MAX_PDF_MIB);
+	if (!body.subarray(0, 1024).includes(Buffer.from("%PDF-"))) throw new Error(`response is not a PDF: ${response.url}`);
+	const cwd = await mkdtemp(join(tmpdir(), "pi-web-pdf-"));
+	try {
+		const file = join(cwd, "source.pdf");
+		await writeFile(file, body, { signal, mode: 0o600 });
+		const text = await readPdfText(pi, file, pages, offset, { cwd, signal });
+		return `${response.url}\n\n${text}`;
+	} finally {
+		await rm(cwd, { recursive: true, force: true });
+	}
+}
+
+async function fetchPage(pi: ExtensionAPI, url: string, offset: number, pages?: string, signal?: AbortSignal): Promise<string> {
+	if (!/^https?:$/.test(new URL(url).protocol)) throw new Error("web_fetch needs an HTTP or HTTPS URL");
 	const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
 	const response = await fetch(url, {
 		redirect: "follow",
 		signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 	});
-	if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+	if (!response.ok) {
+		await response.body?.cancel();
+		throw new Error(`HTTP ${response.status} for ${url}`);
+	}
 
 	const contentType = response.headers.get("content-type") ?? "";
 	const mediaType = contentType.split(";")[0].trim().toLowerCase();
+	const isPdf = mediaType === "application/pdf" || (mediaType === "application/octet-stream" &&
+		(pages !== undefined || /\.pdf$/i.test(new URL(response.url).pathname)));
+	if (isPdf) return readWebPdf(pi, response, pages ?? "1", offset, signal);
+
 	const isHtml = mediaType === "text/html" || mediaType === "application/xhtml+xml";
 	const isText = mediaType.startsWith("text/") || /(json|xml|javascript)$/.test(mediaType);
 	if (!isHtml && !isText) {
 		await response.body?.cancel();
-		throw new Error(`not a text page (${mediaType || "no content type"}): ${url}`);
+		throw new Error(`not a text page or PDF (${mediaType || "no content type"}): ${url}`);
 	}
-	const body = decode(await response.arrayBuffer(), contentType);
+	if (pages !== undefined) {
+		await response.body?.cancel();
+		throw new Error(`pages can only be used with a PDF: ${response.url}`);
+	}
+	const body = decode(await readBody(response, MAX_TEXT_MIB), contentType);
 	let title = "";
 	let markdown = body;
 	if (isHtml) ({ title, markdown } = toMarkdown(body, response.url));
@@ -145,14 +204,16 @@ export default function (pi: ExtensionAPI) {
 		name: "web_fetch",
 		label: "Web fetch",
 		description:
-			"Read a web page as Markdown, 8,000 characters at a time. To read further, call again with the offset from the last line.",
-		promptSnippet: "Read a web page as Markdown",
+			"Read a web page as Markdown, 8,000 characters at a time, or extract text from a web PDF by page. " +
+			`PDF output is limited to ${PDF_TEXT_LIMIT}. To continue, call again with the offset from the last line.`,
+		promptSnippet: "Read a web page or PDF",
 		parameters: Type.Object({
-			url: Type.String({ description: "Address of the page" }),
-			offset: Type.Optional(Type.Integer({ minimum: 0, description: "Character to start from; default 0" })),
+			url: Type.String({ description: "HTTP or HTTPS address of the page or PDF" }),
+			pages: Type.Optional(Type.String({ description: 'PDF only: a page or range, such as "2-4"; default "1"' })),
+			offset: Type.Optional(Type.Integer({ minimum: 0, description: "Continuation offset from the previous result for the same URL and PDF pages" })),
 		}),
 		async execute(_toolCallId, params, signal) {
-			const text = await fetchPage(params.url, params.offset ?? 0, signal);
+			const text = await fetchPage(pi, params.url, params.offset ?? 0, params.pages, signal);
 			return { content: [{ type: "text", text }], details: undefined };
 		},
 	});

@@ -13,11 +13,11 @@
 
 ## web_fetch
 
-- Input: `url`, and `offset` (default 0).
-- Returns the page title, its URL and 8,000 characters of Markdown from `offset`. When more follows, the last line gives the next offset: `[more: call web_fetch with offset=8000; page is 23,400 characters]`.
-- Reads HTML and text pages (plain text, JSON, XML), also from `localhost`.
-- HTML goes through linkedom, Readability (the article) and Turndown (Markdown). A page without an article is converted whole.
-- Links keep full addresses.
+- Pass an HTTP(S) `url`; `localhost` also works. The result includes the final URL after redirects.
+- For HTML and other text (plain text, JSON, XML), returns 8,000 characters at a time. HTML goes through linkedom, Readability, and Turndown. A page without an article is converted whole. Links keep full addresses.
+- For PDFs, pass `pages` (default `"1"`), e.g. `"2-4"`. It uses the same Poppler reader and limits as [`pdf_reader`](pdf-reader.md). The download is removed when the call finishes.
+- If more text remains, the result gives an `offset`. Reuse the same URL and, for a PDF, the same `pages`. Each call fetches the URL again, so the offset assumes the source has not changed.
+- Download limits are 5 MiB for HTML/text and 20 MiB for PDF, including decompressed response data.
 
 ## Test
 

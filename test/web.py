@@ -8,6 +8,7 @@ from the session file.
 Run from the repository root: python3 test/web.py
 """
 
+import gzip
 import json
 import os
 import re
@@ -18,6 +19,9 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+from pdf_fixture import sample_pdf
 
 PI = shutil.which("pi")  # resolved once, so tests can change PATH later
 EXTENSION = Path("extensions/web.ts").resolve()
@@ -83,7 +87,11 @@ LIST = """<!DOCTYPE html><html><head><title>List</title></head><body><article>
 </article></body></html>"""
 
 HTML = "text/html; charset=utf-8"
+PDF = sample_pdf()
 PAGES = {
+    "/sample.pdf": ("application/pdf", PDF),
+    "/binary.pdf": ("application/octet-stream", PDF),
+    "/not-a-pdf": ("application/pdf", b"Not a PDF"),
     "/latin1.html": ("text/html; charset=iso-8859-1", LATIN1.encode("iso-8859-1")),
     "/base.html": (HTML, BASE_HREF.encode()),
     "/scripts.html": (HTML, SCRIPTS.encode()),
@@ -101,10 +109,25 @@ PAGES = {
 
 class Pages(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/redirect":
+        if self.path in {"/redirect", "/pdf-redirect"}:
             self.send_response(302)
-            self.send_header("Location", "/article.html")
+            self.send_header("Location", "/article.html" if self.path == "/redirect" else "/sample.pdf")
             self.end_headers()
+            return
+        if self.path == "/large-pdf":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(21 * 1024 * 1024))
+            self.end_headers()
+            return
+        if self.path == "/compressed-pdf":
+            body = gzip.compress(PDF + bytes(20 * 1024 * 1024))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
             return
         if self.path not in PAGES:
             self.send_error(404)
@@ -143,7 +166,7 @@ def call(name: str, arguments: dict, env: dict | None = None) -> tuple[str, bool
     subprocess.run(
         [PI, "--offline", "-e", str(EXTENSION), "-e", str(MODEL), "--model", "scripted/model", "-p", "go"],
         cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
-        env={**os.environ, "PI_CODING_AGENT_DIR": str(agent_dir),
+        env={**os.environ, "PI_CODING_AGENT_DIR": str(agent_dir), "TMPDIR": str(tmp),
              "SCRIPTED_CALLS": json.dumps([{"name": name, "arguments": arguments}]), **(env or {})},
     )
     for file in (agent_dir / "sessions").glob("*/*.jsonl"):
@@ -227,6 +250,33 @@ check("F16 no trailing spaces", not error and "Grease the gears." in text
 
 text, error = call("web_fetch", {"url": f"{BASE}/data.json"})
 check("F17 JSON", not error and '{"name": "mill", "wheels": 1}' in text, text)
+
+if shutil.which("pdfinfo") and shutil.which("pdftotext"):
+    text, error = call("web_fetch", {"url": f"{BASE}/pdf-redirect"})
+    check("F18 PDF redirect, page 1 by default", not error and text.startswith(f"{BASE}/sample.pdf\n\nPDF pages: 2")
+          and "--- page 1 ---\nFixture page one." in text and "Fixture page two." not in text, text)
+
+    text, error = call("web_fetch", {"url": f"{BASE}/binary.pdf", "pages": "2"})
+    check("F19 octet-stream PDF, selected page", not error and "--- page 2 ---\nFixture page two." in text
+          and "Fixture page one." not in text, text)
+
+    text, error = call("web_fetch", {"url": f"{BASE}/sample.pdf", "pages": "2-3"})
+    check("F20 web PDF range is checked", error and "PDF has 2 pages" in text, text)
+    text, error = call("web_fetch", {"url": f"{BASE}/sample.pdf", "pages": "1-2",
+                                     "offset": len("--- page 1 ---\nFixture page one.\n\n--- page 2 ---\n")})
+    check("F21 continuation keeps its physical page", not error and "continuing on page 2" in text
+          and text.endswith("Fixture page two."), text)
+    check("F21b temporary PDFs cleaned up after success and error", not list(tmp.glob("pi-web-pdf-*")), text)
+else:
+    print("SKIP F18–F21b: pdfinfo and pdftotext are needed for the real PDF checks")
+
+for path, expected in [("large-pdf", "response exceeds 20 MiB"), ("compressed-pdf", "response exceeds 20 MiB"),
+                       ("not-a-pdf", "response is not a PDF")]:
+    text, error = call("web_fetch", {"url": f"{BASE}/{path}"})
+    check(f"F22 rejects {path}", error and expected in text, text)
+
+text, error = call("web_fetch", {"url": f"{BASE}/article.html", "pages": "2"})
+check("F23 pages is PDF-only", error and "pages can only be used with a PDF" in text, text)
 
 # ---------------------------------------------------------------- web_search
 
