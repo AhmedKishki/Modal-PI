@@ -18,16 +18,19 @@ The function runs pi at nice 19, the lowest CPU and disk priority.
 
 ## Footer
 
-`extensions/resources.ts` shows what is free, every 5 seconds:
+`extensions/resources.ts` uses one footer line for the process count, free resources, model, thinking level, and context usage. Resources update every 5 seconds and are the first fields dropped when the terminal narrows. In fullscreen, click the model or thinking level to change it, or use `/model` and `/thinking` from the keyboard.
 
-```text
-3 processes · free: RAM 13.2 GiB, CPU 87%, VRAM 7.8 GiB
-```
-
-- Processes: in `pi.slice`, shown when pi runs in it.
+- Processes: live members of `pi.slice` when Pi runs in it. This counts helpers, not just Pi sessions.
 - RAM: available memory, no more than `pi.slice` has left under its cap.
 - CPU: idle share of all CPUs.
 - VRAM: free memory of NVIDIA GPUs, shown when `nvidia-smi` runs.
+
+## Process panel
+
+Click the process count in fullscreen or run `/processes`. The panel opens over the right side of the terminal and takes a snapshot of **Live** processes and saved **History**. Click a row to inspect it. Use **Tab** to change tabs, **↑/↓** and **Enter** to select, and **Esc** to go back or close.
+
+- **Live:** inspect Pi processes and helpers in the slice. When Pi is inside tmux, **Switch** focuses another Pi on the same tmux server without stopping either process. To start that setup, run `tmux new-session -A -s pi` and start Pi in each tmux window.
+- **History:** inspect saved sessions and choose **Resume** or **Rename**. This is saved conversation history, not a log of exited OS processes. A saved session can also be open in another Pi; use **Live** rather than resuming it twice.
 
 ## Test
 

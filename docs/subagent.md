@@ -1,6 +1,8 @@
 # Subagent
 
-`subagent`, in `extensions/subagent.ts`, hands a task to an agent: a separate `pi -p` in the session's folder, with its own context, instructions and tools. It returns the agent's final answer, up to 50,000 characters.
+`subagent`, in `extensions/subagent.ts`, hands a task to an agent: a separate Pi in JSON mode, in the session's folder, with its own context, instructions and tools. It returns the agent's final answer, up to 50,000 characters.
+
+Press **Ctrl+O** to expand a running subagent and see its calls, results and replies. The activity view keeps recent excerpts in the current terminal; the parent model and saved result still get only the final answer.
 
 - The agent gets no project files (`AGENTS.md`, `CLAUDE.md`) and no skills.
 - Tools: the agent's tools that are on in the session, never `subagent`.

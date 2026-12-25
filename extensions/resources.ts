@@ -1,7 +1,5 @@
 /**
- * Resources: a footer entry with what the machine has free, updated every 5 seconds.
- *
- *   3 processes · free: RAM 13.2 GiB, CPU 87%, VRAM 7.8 GiB
+ * One-line footer with process, model, and thinking controls. Resource samples refresh every 5 seconds.
  *
  * Processes: in pi.slice, shown when pi runs in it.
  * RAM: MemAvailable, no more than pi.slice has left under its MemoryMax.
@@ -11,7 +9,9 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
+import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { type Component, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 const INTERVAL_MS = 5000;
 const GIB = 1024 ** 3;
@@ -19,18 +19,22 @@ const GIB = 1024 ** 3;
 const read = (file: string) => readFileSync(file, "utf8");
 
 /** The pi.slice folder under /sys/fs/cgroup, when pi runs in it. */
-function sliceDir(): string | undefined {
+export function sliceDir(): string | undefined {
 	const path = /^0::(.*\/pi\.slice)\//m.exec(read("/proc/self/cgroup"))?.[1];
 	return path && join("/sys/fs/cgroup", path);
 }
 
-/** Processes in a control group and in every group below it. */
-function countProcesses(dir: string): number {
-	let count = read(join(dir, "cgroup.procs")).split("\n").filter(Boolean).length;
-	for (const entry of readdirSync(dir, { withFileTypes: true })) {
-		if (entry.isDirectory()) count += countProcesses(join(dir, entry.name));
+/** Processes in a control group and in every group below it. A group may exit during the walk. */
+export function slicePids(dir: string): number[] {
+	try {
+		const pids = read(join(dir, "cgroup.procs")).trim().split(/\s+/).filter(Boolean).map(Number);
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			if (entry.isDirectory()) pids.push(...slicePids(join(dir, entry.name)));
+		}
+		return pids;
+	} catch {
+		return [];
 	}
-	return count;
 }
 
 /** Free RAM in bytes: MemAvailable, no more than the slice has left under its MemoryMax. */
@@ -47,8 +51,18 @@ function cpuTimes(): [number, number] {
 	return [times[3] + times[4], times.reduce((sum, time) => sum + time, 0)];
 }
 
+type Part = { text: string; click?: () => void };
+const SEPARATOR = " · ";
+
+function lineWidth(parts: Part[]): number {
+	return parts.reduce((sum, part) => sum + visibleWidth(part.text), 0) + (parts.length - 1) * SEPARATOR.length;
+}
+
 export default function (pi: ExtensionAPI) {
 	let timer: ReturnType<typeof setInterval> | undefined;
+	let redraw: (() => void) | undefined;
+	pi.on("model_select", () => redraw?.());
+	pi.on("thinking_level_select", () => redraw?.());
 
 	pi.on("session_start", (_event, ctx) => {
 		// Print and JSON mode, and so every subagent, have no footer: nothing to update there.
@@ -57,12 +71,78 @@ export default function (pi: ExtensionAPI) {
 		const slice = sliceDir();
 		let last: [number, number] = [0, 0];
 		let nvidia = true;
+		let processLabel = "Processes";
+		let resources: string[] = [];
+
+		if (ctx.mode === "tui") ctx.ui.setFooter((tui, theme) => {
+			redraw = () => tui.requestRender();
+			let hits: { start: number; end: number; click: () => void }[] = [];
+			let pickingThinking = false;
+
+			function openModelPicker() {
+				// Invoke the app action rather than submitting /model and clearing the draft.
+				const editor = (tui as TUI & { getFocusedComponent?(): Component | null }).getFocusedComponent?.();
+				const select = editor instanceof CustomEditor && editor.actionHandlers.get("app.model.select");
+				if (select) select();
+				else ctx.ui.notify("Use /model to select a model.", "info");
+			}
+
+			async function openThinkingPicker() {
+				if (pickingThinking || !ctx.model) return;
+				pickingThinking = true;
+				try {
+					const levels = getSupportedThinkingLevels(ctx.model);
+					const selected = await ctx.ui.select(`Thinking level (current: ${pi.getThinkingLevel()})`, levels);
+					const level = levels.find((candidate) => candidate === selected);
+					if (level) pi.setThinkingLevel(level);
+				} finally {
+					pickingThinking = false;
+				}
+			}
+
+			return {
+				invalidate() {},
+				render(width) {
+					const processes: Part = { text: `[${processLabel}]`, click: () => pi.sendUserMessage("/processes", { expandPromptTemplates: true }) };
+					const metrics: Part[] = resources.map((text) => ({ text }));
+					const model: Part = { text: (ctx.model?.name || ctx.model?.id || "No model").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " "), click: openModelPicker };
+					const thinking: Part = { text: pi.getThinkingLevel(), click: () => void openThinkingPicker() };
+					const percent = ctx.getContextUsage()?.percent;
+					const context: Part = { text: `ctx ${percent == null ? "–" : `${Math.round(percent)}%`}` };
+					const parts = () => [processes, ...metrics, model, thinking, context];
+					while (metrics.length && lineWidth(parts()) > width) metrics.pop();
+					const overflow = lineWidth(parts()) - width;
+					if (overflow > 0) model.text = truncateToWidth(model.text, Math.max(1, visibleWidth(model.text) - overflow));
+					hits = [];
+					let start = 0;
+					const line = parts().map(({ text, click }) => {
+						const end = start + visibleWidth(text);
+						if (click) hits.push({ start, end: Math.min(end, width), click });
+						start = end + SEPARATOR.length;
+						return theme.fg(click ? "accent" : "dim", text);
+					}).join(theme.fg("dim", SEPARATOR));
+					return [truncateToWidth(line, width)];
+				},
+				handleMouse(event) {
+					if (event.type !== "click" || event.button !== "left") return;
+					const hit = hits.find(({ start, end }) => start <= event.x && event.x < end);
+					if (!hit) return;
+					hit.click();
+					return { handled: true };
+				},
+			};
+		});
 
 		const update = async () => {
 			try {
 				const [idle, total] = cpuTimes();
 				const free = [`RAM ${(freeRam(slice) / GIB).toFixed(1)} GiB`, `CPU ${Math.round((100 * (idle - last[0])) / (total - last[1]))}%`];
 				last = [idle, total];
+				const count = slice ? new Set(slicePids(slice)).size : 0;
+				processLabel = slice ? `${count} process${count === 1 ? "" : "es"}` : "Processes";
+				// Publish the initial sample without waiting for the optional GPU query.
+				resources = free;
+				redraw?.();
 				if (nvidia) {
 					const result = await pi.exec("nvidia-smi", ["--query-gpu=memory.free", "--format=csv,noheader,nounits"]);
 					// Without nvidia-smi the call fails once and is not made again.
@@ -70,9 +150,8 @@ export default function (pi: ExtensionAPI) {
 					const mib = result.stdout.split("\n").filter(Boolean).reduce((sum, line) => sum + Number(line), 0);
 					if (nvidia) free.push(`VRAM ${(mib / 1024).toFixed(1)} GiB`);
 				}
-				const count = slice ? countProcesses(slice) : 0;
-				const processes = slice ? `${count} process${count === 1 ? "" : "es"} · ` : "";
-				ctx.ui.setStatus("resources", `${processes}free: ${free.join(", ")}`);
+				if (ctx.mode === "tui") redraw?.();
+				else ctx.ui.setStatus("resources", `${slice ? `${processLabel} · ` : ""}free: ${free.join(", ")}`);
 			} catch {
 				// A group can end while it is being read; the next update reads again.
 			}
@@ -81,5 +160,8 @@ export default function (pi: ExtensionAPI) {
 		timer = setInterval(update, INTERVAL_MS);
 	});
 
-	pi.on("session_shutdown", () => clearInterval(timer));
+	pi.on("session_shutdown", () => {
+		clearInterval(timer);
+		redraw = undefined;
+	});
 }

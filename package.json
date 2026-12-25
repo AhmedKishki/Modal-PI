@@ -7,11 +7,14 @@
 	],
 	"pi": {
 		"extensions": [
+			"./extensions/agreement.ts",
 			"./extensions/personality.ts",
 			"./extensions/web.ts",
 			"./extensions/subagent.ts",
 			"./extensions/resources.ts",
+			"./extensions/processes.ts",
 			"./extensions/workspace.ts",
+			"./extensions/switch.ts",
 			"./extensions/quit.ts",
 			"./extensions/pdf-reader.ts"
 		],
@@ -22,6 +25,7 @@
 	"peerDependencies": {
 		"@earendil-works/pi-ai": "*",
 		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*",
 		"typebox": "*"
 	},
 	"dependencies": {
