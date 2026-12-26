@@ -23,6 +23,6 @@ Clone the repository, then run in it:
 ./install.sh
 ```
 
-It installs [uv](https://docs.astral.sh/uv/) and [llama.cpp](https://llama.app) when they are missing, the npm packages and the pi package, turns on `grep`, `find` and `ls`, links `systemd/pi.slice`, starts the llama.cpp router and adds the `pi` function to `~/.bashrc`. Running it again changes nothing.
+It installs [uv](https://docs.astral.sh/uv/) and [llama.cpp](https://llama.app) when they are missing, the npm packages and the pi package, turns on `grep`, `find` and `ls`, links `systemd/pi.slice`, starts the llama.cpp router, adds the `pi` function to `~/.bashrc` and copies `agreement/AI_HUMAN_AGREEMENT.md` to `~/.pi/agent/` when that file is missing. Running it again changes nothing.
 
 It needs pi, npm, curl and systemd; PDF reading in `pdf_reader` and `web_fetch` needs `poppler-utils`.
