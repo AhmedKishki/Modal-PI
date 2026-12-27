@@ -1,6 +1,6 @@
 """Test of install.sh.
 
-The script runs twice, with HOME and pi's settings folder in a temporary folder.
+The script runs with HOME and pi's settings folder in a temporary folder.
 Stand-ins for npm, systemctl and curl record their calls; pi itself runs.
 PATH holds only the stand-ins, pi, node and the system folders, so uv and llama are missing at
 first.
@@ -42,8 +42,17 @@ for name in ("npm", "systemctl", "curl", "shpool"):
 
 env = {**os.environ, "HOME": str(tmp), "PI_CODING_AGENT_DIR": str(agent_dir), "PI_OFFLINE": "1",
        "PATH": os.pathsep.join([str(fake_bin), str(Path(shutil.which("node")).parent), "/usr/bin", "/bin"])}
-runs = [subprocess.run(["sh", str(REPO / "install.sh")], cwd=tmp, capture_output=True, text=True, timeout=120, env=env)
-        for _ in range(2)]
+
+
+def install():
+    return subprocess.run(["sh", str(REPO / "install.sh")], cwd=tmp, capture_output=True, text=True, timeout=120, env=env)
+
+
+contract = agent_dir / 'human-agent-contract.md'
+runs = [install()]
+installed = contract.read_bytes() if contract.is_file() else None
+contract.write_text('custom contract')
+runs.append(install())
 
 settings = json.loads((agent_dir / "settings.json").read_text())
 logged = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
@@ -70,8 +79,17 @@ check("I7 llama.service enabled and started",
 check("I8 uv and llama installed once",
       [call[-1] for call in logged if call[0] == "curl"] == ["https://astral.sh/uv/install.sh", "https://llama.app/install.sh"], logged)
 
+check('fresh install copies the bundled contract', installed == (REPO / 'contract/human-agent-contract.md').read_bytes(), installed)
+check('reinstall preserves the local contract', contract.read_text() == 'custom contract', contract)
+contract.unlink()
+(agent_dir / 'AI_HUMAN_AGREEMENT.md').write_text('custom terms')
 (tmp / '.bashrc').write_text('export KEEP=1\npi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }\n')
-subprocess.run(['sh', str(REPO / 'install.sh')], cwd=tmp, env=env, capture_output=True, check=True, timeout=120)
+install().check_returncode()
+check('upgrade keeps custom terms from the old filename', contract.read_text() == 'custom terms', contract)
+contract.unlink()
+(agent_dir / 'contract.md').write_text('updated terms')
+install().check_returncode()
+check('upgrade prefers contract.md over the older agreement', contract.read_text() == 'updated terms', contract)
 upgraded = (tmp / '.bashrc').read_text()
 check('I9 upgrade old pi hook without disturbing user settings', upgraded.count('live/pi.bash') == 1
       and 'pi()' not in upgraded and 'export KEEP=1' in upgraded, upgraded)

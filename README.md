@@ -2,7 +2,7 @@
 
 My setup for the [pi](https://pi.dev) coding agent, as one pi package.
 
-- Agreement: Pi loads `~/.pi/agent/AI_HUMAN_AGREEMENT.md` as a separate system-prompt section before each run, including subagent runs. Edit the file directly; `/agreement` shows the path and whether Pi can load it.
+- [Human-agent contract](contract/human-agent-contract.md): the human leads, the agent automates agreed repetitions and teaches complex tasks through KISS and FISH. Pi loads `~/.pi/agent/human-agent-contract.md` into the `<contract>` section before each run, including subagent runs. `/contract` shows the path and whether Pi can load it.
 - Personalities: rules of conduct added to pi's system prompt, set with `/personality <name>`.
 - Web: `web_search` finds sources; `web_fetch` reads web pages and PDFs.
 - Subagent: `subagent` hands a task to an agent (`web`, `worker`) with its own context and tools. Ctrl+O shows live activity.
@@ -24,7 +24,9 @@ Clone the repository, then run in it:
 ./install.sh
 ```
 
-It installs [uv](https://docs.astral.sh/uv/) and [llama.cpp](https://llama.app) when they are missing, the npm packages and the pi package, turns on `grep`, `find` and `ls`, links `systemd/pi.slice`, starts the llama.cpp router, adds the `pi` function to `~/.bashrc` and copies `agreement/AI_HUMAN_AGREEMENT.md` to `~/.pi/agent/` when that file is missing. Running it again changes nothing.
+It installs [uv](https://docs.astral.sh/uv/) and [llama.cpp](https://llama.app) when they are missing, the npm packages and the pi package, turns on `grep`, `find` and `ls`, links `systemd/pi.slice`, starts the llama.cpp router, and adds the `pi` function to `~/.bashrc`.
+
+The installer never overwrites `~/.pi/agent/human-agent-contract.md`. If it is missing, the installer copies `contract.md` or `AI_HUMAN_AGREEMENT.md` from the same directory, in that order, before falling back to the bundled contract. If you keep older terms, compare them with the bundled contract for the KISS and FISH guidance.
 
 It needs pi, npm, curl, systemd, Python 3 with curses and [shpool](https://github.com/shell-pool/shpool) (tested with 0.11.8). PDF reading in `pdf_reader` and `web_fetch` needs `poppler-utils`.
 

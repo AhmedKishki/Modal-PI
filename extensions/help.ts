@@ -34,7 +34,7 @@ const HELP = [
 	"pi basics and settings",
 	"  enter send · shift+enter newline · alt+enter queue · esc interrupt · ctrl+o expand",
 	"  /model /thinking /tree /resume /new /compact /reload /hotkeys",
-	"  /agreement show status · /personality [name] set personality",
+	"  /contract show status · /personality [name] set personality",
 	"  /help       show this manual",
 	"  footer: prompt|navigate · sessions N · ram · cpu · vram · model · thinking · ctx",
 ];

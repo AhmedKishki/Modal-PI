@@ -7,7 +7,7 @@
 	],
 	"pi": {
 		"extensions": [
-			"./extensions/agreement.ts",
+			"./extensions/contract.ts",
 			"./extensions/personality.ts",
 			"./extensions/web.ts",
 			"./extensions/subagent.ts",

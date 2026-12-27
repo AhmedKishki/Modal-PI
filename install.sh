@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the loadout from this folder: uv and llama.cpp when they are missing, its npm packages,
 # the pi package, grep, find and ls in every session, the pi.slice caps, the llama.cpp router and
-# the pi function in ~/.bashrc, and copies the AI-human agreement when it is missing.
+# the pi function in ~/.bashrc, and copies the contract when it is missing.
 # Running it again changes nothing.
 set -e
 cd "$(dirname "$0")"
@@ -19,6 +19,7 @@ command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 npm install --omit=dev --legacy-peer-deps
 pi install "$PWD"
 
+agent_dir=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 node -e '
 const fs = require("fs");
 const file = process.argv[1];
@@ -26,9 +27,16 @@ const settings = JSON.parse(fs.readFileSync(file, "utf8"));
 const tools = settings.defaultTools ?? [];
 settings.defaultTools = [...tools, ...["+grep", "+find", "+ls"].filter((tool) => !tools.includes(tool))];
 fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");
-' "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/settings.json"
+' "$agent_dir/settings.json"
 
-[ -e "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/AI_HUMAN_AGREEMENT.md" ] || cp "$PWD/agreement/AI_HUMAN_AGREEMENT.md" "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/AI_HUMAN_AGREEMENT.md"
+contract="$agent_dir/human-agent-contract.md"
+if [ ! -e "$contract" ]; then
+	# Preserve local terms when upgrading from either previous filename.
+	source_file="$agent_dir/contract.md"
+	[ -f "$source_file" ] || source_file="$agent_dir/AI_HUMAN_AGREEMENT.md"
+	[ -f "$source_file" ] || source_file="$PWD/contract/human-agent-contract.md"
+	cp "$source_file" "$contract"
+fi
 
 systemctl --user link "$PWD/systemd/pi.slice"
 systemctl --user daemon-reload

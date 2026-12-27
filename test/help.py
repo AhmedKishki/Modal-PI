@@ -45,7 +45,7 @@ finally:
 	shutil.rmtree(tmp)
 
 manual = "\n".join(notices)
-required = ["alt+v", "sessions", "alt+s", "/detach", "/workspace", "/commit", "web_search", "pdf_reader", "subagent", "/personality", "/agreement"]
+required = ["alt+v", "sessions", "alt+s", "/detach", "/workspace", "/commit", "web_search", "pdf_reader", "subagent", "/personality", "/contract"]
 missing = [item for item in required if item not in manual]
 print("PASS /help lists pi-loadout features" if not missing else f"FAIL missing {missing}")
 raise SystemExit(0 if not missing else 1)
