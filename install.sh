@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs the loadout from this folder: uv and llama.cpp when they are missing, its npm packages,
 # the pi package, grep, find and ls in every session, the pi.slice caps, the llama.cpp router and
-# the pi function in ~/.bashrc. Running it again changes nothing.
+# the pi function in ~/.bashrc, and copies the AI-human agreement when it is missing.
+# Running it again changes nothing.
 set -e
 cd "$(dirname "$0")"
 
@@ -26,6 +27,8 @@ const tools = settings.defaultTools ?? [];
 settings.defaultTools = [...tools, ...["+grep", "+find", "+ls"].filter((tool) => !tools.includes(tool))];
 fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");
 ' "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/settings.json"
+
+[ -e "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/AI_HUMAN_AGREEMENT.md" ] || cp "$PWD/agreement/AI_HUMAN_AGREEMENT.md" "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/AI_HUMAN_AGREEMENT.md"
 
 systemctl --user link "$PWD/systemd/pi.slice"
 systemctl --user daemon-reload
