@@ -1,12 +1,18 @@
-import { SessionManager, type ExtensionAPI, type ExtensionCommandContext, type SessionInfo } from "@earendil-works/pi-coding-agent";
+import { dirname, resolve } from "node:path";
+import { getAgentDir, SessionManager, type ExtensionAPI, type ExtensionCommandContext, type SessionInfo } from "@earendil-works/pi-coding-agent";
 import { decodePrintableKey, fuzzyFilter, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
 type Choice = { label: string; search: string; target?: string; saved?: SessionInfo };
 
 async function history(ctx: ExtensionCommandContext): Promise<Choice[]> {
-	const lists = await Promise.all([SessionManager.listAll(), SessionManager.listAll(ctx.sessionManager.getSessionDir())]);
-	const unique = new Map(lists.flat().map((session) => [session.path, session]));
-	return [...unique.values()].sort((a, b) => b.modified.getTime() - a.modified.getTime()).map((saved) => {
+	// listAll already visits every project folder directly under Pi's sessions directory.
+	const dir = ctx.sessionManager.getSessionDir();
+	const savedSessions = await SessionManager.listAll();
+	if (dir && dirname(resolve(dir)) !== resolve(getAgentDir(), "sessions")) {
+		savedSessions.push(...await SessionManager.listAll(dir));
+		savedSessions.sort((a, b) => b.modified.getTime() - a.modified.getTime());
+	}
+	return savedSessions.map((saved) => {
 		const name = saved.name || saved.firstMessage.split(/\r?\n/, 1)[0] || "untitled";
 		const label = `${name} · ${saved.cwd}`;
 		return { label, search: `${label} ${saved.id}`, saved };
@@ -14,77 +20,70 @@ async function history(ctx: ExtensionCommandContext): Promise<Choice[]> {
 }
 
 /** Live choices hand off the terminal. Only history may replace the current conversation. */
-export async function pickSession(pi: ExtensionAPI, ctx: ExtensionCommandContext, live: Record<string, string>, current?: string): Promise<string | undefined> {
-	const sessions: Choice[] = [
-		{ label: "+ new session", search: "+ new session", target: "new" },
-		...Object.entries(live).map(([id, status]) => {
-			const label = `${id === current ? "▶ " : "  "}${status}`;
-			return { label, search: `${id} ${status}`, target: id };
-		}),
-		{ label: "detach", search: "detach", target: "detach" },
-	];
+export async function pickSession(pi: ExtensionAPI, ctx: ExtensionCommandContext, live: [string, string][], current?: string): Promise<string | undefined> {
+	const sessions: Choice[] = live.map(([id, status]) => ({
+		label: `${!current || id === current ? "▶ " : "  "}${status}`, search: `${id} ${status}`, target: id,
+	}));
+	if (current) {
+		sessions.unshift({ label: "+ new session", search: "+ new session", target: "new" });
+		sessions.push({ label: "detach", search: "detach", target: "detach" });
+	}
 	const choice = await ctx.ui.custom<(Choice & { rename?: boolean }) | undefined>((tui, theme, keys, done) => {
 		let saved: Choice[] | undefined;
-		let showingHistory = !current;
+		let loading = false;
+		let showingHistory = false;
 		let query = "";
-		let index = 0;
+		const currentIndex = Math.max(0, sessions.findIndex(item => item.target === current));
+		let index = currentIndex;
 		let start = 0;
 		let visible = 0;
-		let tabs = { sessions: 0, sessionsEnd: 0, history: 0, historyEnd: 0, close: 0, closeEnd: 0 };
-		const items = () => showingHistory ? saved ?? [] : sessions;
-		const shown = () => fuzzyFilter(items(), query, (item) => item.search);
-		const move = (step: number) => { index = Math.max(0, Math.min(shown().length - 1, index + step)); };
-		function setQuery(value: string) {
+		const page = () => Math.max(1, Math.min(18, tui.terminal.rows - 6));
+		const header = () => `sessions ${live.length}  history ${saved?.length ?? "…"}  close`;
+		let list = sessions;
+		const move = (step: number) => { index = Math.max(0, Math.min(list.length - 1, index + step)); };
+		function filter(value = query) {
 			query = value;
-			index = 0;
+			list = fuzzyFilter(showingHistory ? saved ?? [] : sessions, query, (item) => item.search);
+			index = !showingHistory && !query ? currentIndex : 0;
 		}
 		function setTab(toHistory: boolean) {
-			if (!current && !toHistory) {
-				ctx.ui.notify("start with bare pi for live sessions.", "info");
-				return;
-			}
 			showingHistory = toHistory;
-			index = 0;
+			filter();
 			// Don't make switching wait for a scan of every saved conversation.
-			if (toHistory && !saved) {
-				saved = [];
-				history(ctx).then((rows) => { saved = rows; }, () => { saved = []; ctx.ui.notify("could not load history.", "error"); })
-					.finally(() => tui.requestRender());
+			if (toHistory && !saved && !loading) {
+				loading = true;
+				history(ctx).then(rows => {
+					saved = rows;
+					if (showingHistory) filter();
+				}).catch(() => ctx.ui.notify("could not load history.", "error")).finally(() => {
+					loading = false;
+					tui.requestRender();
+				});
 			}
 		}
-		if (showingHistory) setTab(true);
 		function select(item?: Choice) {
 			if (item?.target || item?.saved) done(item);
 		}
 		function typeQuery(data: string) {
 			const printable = decodePrintableKey(data) ?? (data.length === 1 && data.charCodeAt(0) >= 32 ? data : undefined);
 			if (printable === undefined) return false;
-			setQuery(query + printable);
+			filter(query + printable);
 			return true;
 		}
 		return {
 			invalidate() {},
 			render(width) {
-				const list = shown();
-				if (index >= list.length) index = Math.max(0, list.length - 1);
-				const page = Math.max(1, Math.min(18, tui.terminal.rows - 6));
-				start = Math.floor(index / page) * page;
-				const liveCount = Math.max(0, sessions.length - 2);
-				const historyCount = saved ? saved.length : "…";
-				const header = `sessions ${liveCount}  history ${historyCount}  close`;
-				const labels = list.slice(start, start + page).map((item) => item.label);
+				const size = page();
+				start = Math.floor(index / size) * size;
+				const labels = list.slice(start, start + size).map((item) => item.label);
 				visible = labels.length;
-				if (!labels.length) labels.push(showingHistory ? "no saved sessions" : "no matches");
-				const hint = showingHistory ? "↑↓ move · enter resume · ctrl+r rename · tab sessions · esc" : "↑↓ move · enter open · tab history · alt+n new · esc";
-				tabs = {
-					sessions: header.indexOf("sessions"),
-					sessionsEnd: header.indexOf("sessions") + "sessions".length,
-					history: header.indexOf("history"),
-					historyEnd: header.indexOf("history") + "history".length,
-					close: header.indexOf("close"),
-					closeEnd: header.indexOf("close") + "close".length,
-				};
-				return [header, `filter: ${query}`, ...labels, hint].map((text, i) => {
+				if (!labels.length) {
+					if (showingHistory && !saved) labels.push(loading ? "loading…" : "history unavailable");
+					else labels.push(showingHistory && !saved?.length ? "no saved sessions" : "no matches");
+				}
+				const hint = showingHistory ? "↑↓ move · enter resume · ctrl+r rename · tab sessions · esc"
+					: current ? "↑↓ move · enter open · tab history · alt+n new · esc" : "tab history · esc close";
+				return [header(), `filter: ${query}`, ...labels, hint].map((text, i) => {
 					const clean = truncateToWidth(text.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " "), width);
 					const padded = clean + " ".repeat(Math.max(0, width - visibleWidth(clean)));
 					const selected = i >= 2 && i - 2 + start === index && i - 2 < visible;
@@ -96,12 +95,12 @@ export async function pickSession(pi: ExtensionAPI, ctx: ExtensionCommandContext
 				if (matchesKey(data, "tab")) setTab(!showingHistory);
 				else if (keys.matches(data, "tui.select.up")) move(-1);
 				else if (keys.matches(data, "tui.select.down")) move(1);
-				else if (keys.matches(data, "tui.select.pageUp")) move(-Math.max(1, Math.min(18, tui.terminal.rows - 6)));
-				else if (keys.matches(data, "tui.select.pageDown")) move(Math.max(1, Math.min(18, tui.terminal.rows - 6)));
-				else if (keys.matches(data, "tui.select.confirm")) return select(shown()[index]);
+				else if (keys.matches(data, "tui.select.pageUp")) move(-page());
+				else if (keys.matches(data, "tui.select.pageDown")) move(page());
+				else if (keys.matches(data, "tui.select.confirm")) return select(list[index]);
 				else if (matchesKey(data, "alt+n") && current) return done(sessions[0]);
-				else if (matchesKey(data, "backspace") || keys.matches(data, "tui.editor.deleteCharBackward")) setQuery(Array.from(query).slice(0, -1).join(""));
-				else if (matchesKey(data, "ctrl+r") && showingHistory && shown()[index]?.saved) return done({ ...shown()[index], rename: true });
+				else if (matchesKey(data, "backspace") || keys.matches(data, "tui.editor.deleteCharBackward")) filter(Array.from(query).slice(0, -1).join(""));
+				else if (matchesKey(data, "ctrl+r") && showingHistory && list[index]?.saved) return done({ ...list[index], rename: true });
 				else if (!typeQuery(data)) return;
 				tui.requestRender();
 			},
@@ -109,11 +108,13 @@ export async function pickSession(pi: ExtensionAPI, ctx: ExtensionCommandContext
 				if (event.type === "wheel" && event.wheelDelta) move(event.wheelDelta);
 				else if (event.type !== "click" || event.button !== "left") return;
 				else if (event.y > visible + 1) return;
-				else if (event.y > 1) select(shown()[start + event.y - 2]);
+				else if (event.y > 1) select(list[start + event.y - 2]);
 				else if (event.y === 0) {
-					if (event.x >= tabs.sessions && event.x < tabs.sessionsEnd) setTab(false);
-					else if (event.x >= tabs.history && event.x < tabs.historyEnd) setTab(true);
-					else if (event.x >= tabs.close && event.x < tabs.closeEnd) done(undefined);
+					const text = header();
+					const hit = (word: string) => event.x >= text.indexOf(word) && event.x < text.indexOf(word) + word.length;
+					if (hit("sessions")) setTab(false);
+					else if (hit("history")) setTab(true);
+					else if (hit("close")) done(undefined);
 				}
 				return { handled: true };
 			},

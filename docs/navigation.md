@@ -1,51 +1,61 @@
-# Navigation and search
+# Normal and insert modes
 
-`extensions/navigation.ts` adds two modes to Pi's fullscreen TUI: **prompt** (the default) and
-**navigate**. The mode is always shown on the left side of the footer:
+The fullscreen editor has two windows, each with its own draft and cursor position.
 
-```text
-prompt · sessions 1 · ram ... · cpu ... · model · off · ctx ...
-navigate · sessions 1 · ...
-```
+- **normal** is the command window. It starts active. It handles transcript navigation, search, Pi slash commands, and `!` shell commands.
+- **insert** is the prompt window. Press `i` from normal to type a prompt for the agent. Enter sends it. Shift+Enter adds a newline; Alt+Enter queues a follow-up. Press `Esc` to return to normal without losing the draft.
 
-| Key or command | Action |
+Alt+V toggles the two modes. The active window shows its mode (`normal` or `insert`) in the bottom-right corner of its border. The footer shows only session and resource status.
+
+## Normal commands
+
+A fresh session shows the mode keys in the empty command window until the first keypress. Use `/help` for the full list.
+
+- `/` or `!` starts a fresh command. One Esc closes suggestions and returns to navigation, keeping the draft. Press `/` or `!` then ↑ to recall it. ↑/↓ browse command history when the menu is closed.
+- Typing `/` shows Pi's suggestions. **local** means a Pi control or extension command; **agent** means a prompt template or skill. `/attach` suggests session names and `/workspace` suggests directories.
+- Use ↑/↓ to select a suggestion and Tab to complete it. **Enter runs the text in the window**, never the highlighted alternative. For example, `/mod` then Tab completes `/model`; Enter opens the picker.
+
+| Input | Action |
 |---|---|
-| Alt+V | Toggle prompt / navigate mode |
-| prompt mode arrows | Move the editor cursor as usual |
+| `/help` | Show the manual. Scroll with arrows or PageUp/PageDown. |
+| `/model` | Select a model |
+| `/sessions` | Pick a live session or saved conversation. See [live sessions](live.md). |
+| `/attach review` / `/detach` | Switch to the session named `review` / leave this one running |
+| `/live-new` / `/next` / `/prev` | Start a live session / switch forward / switch back |
+| `/quit` | Quit the current Pi |
+| `/workspace [path]` | Show or move the workspace |
+| `!git status` | Run Bash in the workspace. Pi displays output without adding it to model context. |
+
+Unknown commands stay local and never become prompts. Slash commands that control Pi are usable only in normal mode; insert mode sends slash text literally to the agent. Each `!` runs a separate shell command, not a persistent terminal.
+
+## Reading and selection
+
+| Key | Action |
+|---|---|
 | ↑ / ↓ or k / j | Move one rendered line up / down, scrolling at the edge |
 | ← / → or h / l | Move one character left / right |
 | Home / End or 0 / $ | Move to the first / last character of the line |
 | Ctrl+D / Ctrl+U | Scroll down / up half a page |
 | Ctrl+F / Ctrl+B or PageDown / PageUp | Scroll down / up one page |
-| gg / G | Jump to the beginning / end |
-| / in navigate, Alt+/ in either mode | Open the search pop-up |
-| ↑ / ↓ in search | Choose a result without moving the transcript |
-| Enter in search | Jump to the highlighted result |
-| n / N after a jump | Jump to the next / previous result |
-| Esc | Return to prompt mode and clear search |
+| gg / G | Jump to the first / last line (Ctrl+End also reaches the last line) |
+| Shift+arrows | Extend a selection |
+| Shift+Home / Shift+End | Select to the beginning / end of the line |
+| v | Toggle visual selection; move to include text |
+| y | Copy through Pi's clipboard and stay in normal mode |
+| Esc | Clear selection and search highlights |
 
-The transcript cursor remembers its column across short lines. Alt+V returns to the draft at
-its original insertion point; switch back to resume reading. Moving the cursor does not select text.
+The cursor remembers its column across short lines and follows output only on the last line. Move up one line to keep your place. Selection pauses following, too. Press `G` with no selection to catch up.
 
-Search matches one rendered line at a time, ignoring case. For example, `ndle` matches `needle`.
-Literal matches come first. The pop-up shows a count and a preview for each matching line.
-Esc cancels without jumping and returns to the prompt. The footer shows the mode, not the query.
+## Search
 
-## Session picker search
+Press `?` or Alt+/ in normal mode. Search ignores case and matches one rendered line at a time. For example, `ndle` matches `needle`. Literal matches come first. Use ↑/↓ to preview, Enter to jump, Esc to cancel, and `n` / `N` to cycle after jumping.
 
-The session picker (`Alt+S`, **sessions N** in the footer, `/sessions`, `/switch`) uses Pi's
-`fuzzyFilter`. Type to filter the live sessions or saved history; Backspace edits the filter,
-Enter selects, and Tab switches between **sessions** and **history**. Ctrl+R renames a saved
-history entry. The header is lowercase and includes counts: `sessions N  history N  close`.
-
-## Help
-
-Run `/help` for a concise lower-case manual of all pi-loadout features. In the fullscreen overlay,
-↑/↓ or PageUp/PageDown scroll, and Esc or Enter closes it.
+The session picker (Alt+S or click **sessions N**) uses Pi's `fuzzyFilter`. Type to filter, Backspace to edit, Enter to select and Tab to switch between **sessions** and **history**. Ctrl+R renames a saved session.
 
 ## Test
 
 ```bash
 python3 test/reading.py
 python3 test/help.py
+python3 test/live.py
 ```

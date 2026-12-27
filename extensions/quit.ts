@@ -18,6 +18,10 @@ export default function (pi: ExtensionAPI) {
 	pi.registerCommand("quit-all", {
 		description: "Quit every pi session and everything they run",
 		handler: async (_args, ctx) => {
+			if (ctx.mode === "tui") {
+				const choice = await ctx.ui.select("Quit all Pi sessions and stop everything in pi.slice?", ["cancel", "quit all"], { blockedKind: "permission" });
+				if (choice !== "quit all") return;
+			}
 			const result = await pi.exec("systemctl", ["--user", "--no-block", "stop", "pi.slice"]);
 			if (shuttingDown) return;
 			if (result.code !== 0) {

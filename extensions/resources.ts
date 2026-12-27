@@ -11,7 +11,6 @@ import { join } from "node:path";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Component, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { isNavigating } from "./navigation.ts";
 
 const INTERVAL_MS = 5000;
 const GIB = 1024 ** 3;
@@ -71,10 +70,9 @@ export default function (pi: ExtensionAPI) {
 		const slice = sliceDir();
 		let last: [number, number] = [0, 0];
 		let nvidia = true;
-		let sessionCount = 1;
 		let resources: string[] = [];
 
-		if (ctx.mode === "tui") ctx.ui.setFooter((tui, theme) => {
+		if (ctx.mode === "tui") ctx.ui.setFooter((tui, theme, footer) => {
 			redraw = () => tui.requestRender();
 			let hits: { start: number; end: number; click: () => void }[] = [];
 			let pickingThinking = false;
@@ -103,14 +101,14 @@ export default function (pi: ExtensionAPI) {
 			return {
 				invalidate() {},
 				render(width) {
-					const mode: Part = { text: isNavigating() ? "navigate" : "prompt" };
-					const sessions: Part = { text: `sessions ${sessionCount}`, click: () => pi.sendUserMessage("/sessions", { expandPromptTemplates: true }) };
+					const status = footer.getExtensionStatuses();
+					const sessions: Part = { text: status.get("pi-loadout.sessions") ?? "sessions …", click: () => pi.sendUserMessage("/sessions", { expandPromptTemplates: true }) };
 					const metrics: Part[] = resources.map((text) => ({ text }));
 					const model: Part = { text: (ctx.model?.name || ctx.model?.id || "no model").toLowerCase().replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " "), click: openModelPicker };
 					const thinking: Part = { text: pi.getThinkingLevel().toLowerCase(), click: () => void openThinkingPicker() };
 					const percent = ctx.getContextUsage()?.percent;
 					const context: Part = { text: `ctx ${percent == null ? "–" : `${Math.round(percent)}%`}` };
-					const parts = () => [mode, sessions, ...metrics, model, thinking, context];
+					const parts = () => [sessions, ...metrics, model, thinking, context];
 					while (metrics.length && lineWidth(parts()) > width) metrics.pop();
 					const overflow = lineWidth(parts()) - width;
 					if (overflow > 0) model.text = truncateToWidth(model.text, Math.max(1, visibleWidth(model.text) - overflow));
@@ -139,12 +137,6 @@ export default function (pi: ExtensionAPI) {
 				const [idle, total] = cpuTimes();
 				const free = [`ram ${(freeRam(slice) / GIB).toFixed(1)} gib`, `cpu ${Math.round((100 * (idle - last[0])) / (total - last[1]))}%`];
 				last = [idle, total];
-				if (process.env.PI_LIVE_DIR) {
-					try {
-						const files = readdirSync(process.env.PI_LIVE_DIR).filter((name) => /^pi-[0-9a-f]{12}$/.test(name));
-						sessionCount = Math.max(1, files.length);
-					} catch { /* Keep the previous count while the state folder is unavailable. */ }
-				}
 				// Publish the initial sample without waiting for the optional GPU query.
 				resources = free;
 				redraw?.();

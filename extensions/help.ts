@@ -1,30 +1,36 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { matchesKey, truncateToWidth } from "@earendil-works/pi-tui";
+import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 const HELP = [
 	"pi-loadout help",
 	"",
 	"modes",
-	"  alt+v       toggle prompt / navigate",
-	"  prompt      type and edit; arrows move the editor cursor",
-	"  navigate    arrows or hjkl move · home/end line edges · gg/G top/bottom",
-	"  scroll      ctrl+d/u half page · ctrl+f/b or pgdn/pgup full page",
-	"  / or alt+/  fuzzy search · ↑↓ choose · enter jump · n/N next/previous",
-	"  esc         cancel search and return to prompt",
+	"  normal      command window · navigate · / command · ! shell",
+	"  insert      i opens the prompt · esc returns to normal · / and ! stay literal",
+	"  alt+v       toggle normal / insert · each window preserves its draft",
+	"  prompt      enter sends text to agent · shift+enter newline · alt+enter queue",
+	"  command     / or ! starts fresh · esc keeps draft · ↑ after / or ! recalls it",
+	"  complete    ↑↓ choose · tab completes · enter runs only the typed text",
+	"  labels      local: Pi command · agent: prompt template or skill",
+	"  search      ? or alt+/ fuzzy · ↑↓ choose · enter jump · n/N next/previous",
+	"  move        arrows or hjkl · home/end · gg/G · ctrl+d/u · ctrl+f/b",
+	"  scroll      pgup/pgdn full page · move up pauses follow",
+	"  select      shift+arrows or shift+home/end · v visual · y copy",
+	"  interrupt   ctrl+c in normal · esc closes help, dialogs and search",
 	"",
 	"sessions",
 	"  pi          start or reattach a live session",
-	"  alt+s       session / history picker (/sessions, /switch); type to fuzzy filter",
-	"  alt+n       new session here",
-	"  alt+j/k     next / previous session · alt+h last two",
+	"  /sessions   alt+s picker · /attach name · /detach leave running",
+	"  /live-new   alt+n new live session here",
+	"  /next /prev alt+j/k switch sessions · alt+h last two",
 	"  tab         switch sessions/history · ctrl+r rename saved session",
-	"  /detach     leave running · /quit close this · /quit-all stop slice",
+	"  /quit       quit this Pi · /quit-all confirm stopping everything in pi.slice",
 	"  /name       name this session",
 	"",
-	"workspace and prompts",
-	"  /workspace [path]   show or move workspace",
-	"  /commit [hint]      commit staged changes",
-	"  /review [focus]     review uncommitted changes",
+	"workspace",
+	"  /workspace [path]   show or move workspace · !git status runs here",
+	"  tab                 complete a folder for /workspace or a name for /attach",
+	"  /commit /review     prompt templates from normal mode",
 	"",
 	"assistant tools",
 	"  web_search, web_fetch   research pages and PDFs",
@@ -32,11 +38,12 @@ const HELP = [
 	"  subagent                web / worker task; ctrl+o previews activity",
 	"",
 	"pi basics and settings",
-	"  enter send · shift+enter newline · alt+enter queue · esc interrupt · ctrl+o expand",
-	"  /model /thinking /tree /resume /new /compact /reload /hotkeys",
+	"  ctrl+o expand · /settings /login /logout /model /thinking",
+	"  /tree /resume /session /reload /hotkeys /compact /export",
 	"  /contract show status · /personality [name] set personality",
 	"  /help       show this manual",
-	"  footer: prompt|navigate · sessions N · ram · cpu · vram · model · thinking · ctx",
+	"  window label bottom right: normal | insert",
+	"  footer: sessions N · ram · cpu · vram · model · thinking · ctx",
 ];
 
 export default function (pi: ExtensionAPI) {
@@ -49,17 +56,14 @@ export default function (pi: ExtensionAPI) {
 			}
 			await ctx.ui.custom<void>((tui, theme, keys, done) => {
 				let offset = 0;
-				const page = () => Math.max(1, tui.terminal.rows - 4);
+				const page = () => Math.max(1, tui.terminal.rows - 3);
 				return {
 					invalidate() {},
 					render(width) {
-						const visible = page();
-						offset = Math.max(0, Math.min(offset, Math.max(0, HELP.length - visible)));
-						const lines = HELP.slice(offset, offset + visible).map((line) => {
-							const clean = truncateToWidth(line, width);
-							return /^\S/.test(clean) ? theme.fg("accent", clean) : clean;
-						});
-						if (HELP.length > visible) lines.push(theme.fg("dim", "↑↓ / pgup/pgdn scroll · esc close"));
+						const rows = HELP.flatMap((line) => wrapTextWithAnsi(/^\S/.test(line) ? theme.fg("accent", line) : line, width));
+						offset = Math.max(0, Math.min(offset, rows.length - page()));
+						const lines = rows.slice(offset, offset + page());
+						if (rows.length > page()) lines.push(theme.fg("dim", truncateToWidth("↑↓ / pgup/pgdn scroll · esc close", width)));
 						return lines;
 					},
 					handleInput(data) {
@@ -69,11 +73,10 @@ export default function (pi: ExtensionAPI) {
 						else if (matchesKey(data, "pageUp")) offset -= page();
 						else if (matchesKey(data, "pageDown")) offset += page();
 						else return;
-						offset = Math.max(0, Math.min(offset, Math.max(0, HELP.length - page())));
 						tui.requestRender();
 					},
 				};
-			}, { overlay: true, overlayOptions: { anchor: "center", width: "86%", maxHeight: "90%" } });
+			}, { overlay: true, overlayOptions: { anchor: "center", width: "86%", margin: 1 } });
 		},
 	});
 }

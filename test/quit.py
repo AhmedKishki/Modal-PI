@@ -10,13 +10,11 @@ Run from the repository root: python3 test/quit.py
 
 import json
 import os
-import re
-import shlex
+import pexpect
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 PI = shutil.which("pi")
@@ -81,51 +79,32 @@ if '"pi.slice"' in copy or TEST_SLICE not in copy:
     sys.exit("Q3 not run: the copy of quit.ts would still stop pi.slice")
 (tmp / "quit.ts").write_text(copy)
 
-log = tmp / "terminal.log"
-command = shlex.join(["systemd-run", "--user", "--scope", "--quiet", f"--slice={TEST_SLICE}", PI, "--no-session",
-                      "-e", str(tmp / "quit.ts"), "-e", str(Path("test/scripted-model.ts").resolve()),
-                      "--model", "scripted/model"])
-terminal = subprocess.Popen(
-    ["script", "-qfec", command, str(log)], cwd=tmp, stdin=subprocess.PIPE,
-    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    env={**os.environ, "PI_CODING_AGENT_DIR": str(agent_dir), "PI_OFFLINE": "1", "SCRIPTED_CALLS": "[]"},
+(agent_dir / "settings.json").write_text(json.dumps({"tuiMode": "fullscreen"}))
+terminal = pexpect.spawn(
+    "systemd-run", ["--user", "--scope", "--quiet", f"--slice={TEST_SLICE}", PI, "--no-session",
+                    "-e", str(tmp / "quit.ts"), "-e", str(Path("extensions/navigation.ts").resolve()),
+                    "-e", str(Path("test/scripted-model.ts").resolve()), "--model", "scripted/model"],
+    cwd=str(tmp), dimensions=(32, 110), encoding="utf-8", timeout=15,
+    env={**os.environ, "HOME": str(tmp), "PI_CODING_AGENT_DIR": str(agent_dir), "PI_OFFLINE": "1", "SCRIPTED_CALLS": "[]"},
 )
-
-
-def screen() -> str:
-    """The terminal output so far, without escape sequences."""
-    raw = log.read_text(errors="replace") if log.exists() else ""
-    return re.sub(r"\x1b\[[0-9;?<>=]*[a-zA-Z~]|\x1b\][^\x07]*\x07", "", raw)
-
-
-def wait_for(text: str, seconds: float) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if text in screen():
-            return True
-        time.sleep(0.1)
-    return False
-
-
-def type_keys(keys: str) -> None:
-    terminal.stdin.write(keys.encode())
-    terminal.stdin.flush()
-
-
-started = wait_for("[Extensions]", 15)
-type_keys("/quit-all")
-wait_for("/quit-all", 5)
-type_keys("\r")
 try:
-    terminal.wait(timeout=20)
-    exited = True
-except subprocess.TimeoutExpired:
-    terminal.kill()
-    exited = False
-shown = screen()
-check("Q3 stops its own slice, pi included, without an error",
-      started and exited and "stale" not in shown and 'command:quit-all" error' not in shown,
-      (started, exited, shown[-400:]))
+    terminal.expect_exact("i prompt (insert)")
+    terminal.send("/qa")
+    terminal.expect_exact("quit-all")
+    terminal.send("\r")
+    terminal.expect_exact("Unknown command")
+    terminal.send("/quit-all\r")
+    terminal.expect_exact("Quit all Pi sessions")
+    terminal.send("\r")  # cancel is selected by default
+    terminal.expect_exact("normal")
+    terminal.send("/quit-all\r")
+    terminal.expect_exact("Quit all Pi sessions")
+    terminal.send("\x1b[B\r")
+    terminal.expect(pexpect.EOF)
+    shown = terminal.before
+    check("Q3 only an explicit confirmation stops the test slice", "stale" not in shown and 'command:quit-all" error' not in shown, shown[-400:])
+finally:
+    terminal.close(force=True)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

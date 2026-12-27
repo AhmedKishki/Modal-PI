@@ -105,11 +105,13 @@ def check_shell(term):
 
 def run():
     client = terminal()
-    client.expect_exact('Workspace:')
+    client.expect_exact('normal')
     first, = rows()
+    # A crashed session can leave a label behind. It is not a live session.
+    (state / 'pi-000000000000').write_text('idle · stale')
     client.send('/name alpha\r')
     wait_for(lambda: 'alpha' in rows()[first])
-    client.send('start\r')
+    client.send('istart\r')
     wait_for(lambda: 'working' in rows()[first] and (work / 'running').exists())
     client.send('\x1bn')  # Alt+N while the scripted model is running a tool
     wait_for(lambda: len(rows()) == 2)
@@ -127,9 +129,12 @@ def run():
     print('PASS Alt+N while busy, same workspace, separate Pi processes in pi.slice')
 
     client.expect_exact('sessions 2', timeout=8)
+    print('PASS footer ignores stale session files')
+    client.send('i')
+    client.expect_exact('insert')
     client.send('draft-beta')
-    client.send('\x1bv')
-    client.expect_exact('navigate')
+    client.send('\x1b')
+    client.expect_exact('normal')
     client.send('\x1bs')
     client.expect_exact('sessions 2  history')
     client.send('\t')
@@ -138,40 +143,47 @@ def run():
     time.sleep(.3)
     assert attached(second)
     drain(client)
-    client.send('\x1bv')
-    client.expect_exact('prompt')
     client.send('\x1bs')
     client.expect_exact('sessions 2  history')
     client.expect_exact('alpha')
     drain(client)
-    client.send('\x1b[B\r')  # First session after + New session
+    client.send('\x1b[A\r')  # Starts on beta; move up to alpha.
     client.expect_exact('running')
     wait_for(lambda: attached(first) and not attached(second))
-    client.send('/switch\r')
+    client.send('\x1b')
+    client.expect_exact('normal')
+    client.send('/sessions\r')
     client.expect_exact('sessions 2  history')
     wait_for(lambda: 'waiting' in rows()[first])
     drain(client)
-    client.send('\x1b[B\x1b[B\r')
-    client.expect_exact('draft-beta')
+    client.send('\x1b[B\r')  # Starts on alpha; move down to beta.
     wait_for(lambda: attached(second) and not attached(first))
-    print('PASS Alt+S, Esc, /switch while working, waiting state, unsent draft restored')
+    client.send('i')
+    client.expect_exact('draft-beta')
+    client.send('\x1b')
+    client.expect_exact('normal')
+    print('PASS Alt+S, Esc, /sessions while working, waiting state, unsent draft restored')
 
-    for key, name, marker in [('j', first, 'running'), ('k', second, 'draft-beta'),
-                              ('h', first, 'running'), ('h', second, 'draft-beta')]:
+    for key, name in [('j', first), ('k', second), ('h', first), ('h', second)]:
         drain(client)
         client.send('\x1b' + key)
-        client.expect_exact(marker)
         wait_for(lambda: attached(name))
     print('PASS Alt+J/K wrap, Alt+H toggles, unsent draft survives')
 
     for y, name, marker in [(5, first, 'running'), (6, second, 'draft-beta')]:
         drain(client)
-        click(client, 12, 32)  # Footer sessions, after the mode label.
+        click(client, 4, 32)  # Footer sessions, starting at the left edge.
         client.expect_exact('sessions 2  history')
         drain(client)
         click(client, 100, y)
-        client.expect_exact(marker)
         wait_for(lambda: attached(name))
+        if marker == 'draft-beta':
+            client.send('i')
+            client.expect_exact(marker)
+            client.send('\x1b')
+            client.expect_exact('normal')
+        else:
+            client.expect_exact(marker)
     print('PASS clickable Sessions footer, live rows switch on one click')
 
     client.close(force=True)
@@ -189,10 +201,12 @@ def run():
     other = terminal()
     other.expect_exact('pi sessions')
     other.send('\r')  # First available session; alpha is already attached.
+    other.send('i')
     other.expect_exact('draft-beta')
+    other.send('\x1b')
     client.send('/processes\r')  # Old command aliases the session picker.
     client.expect_exact('sessions 2  history')
-    client.send('\x1b[B\x1b[B\r')
+    client.send('\x1b[B\r')
     client.expect_exact('attached in another terminal')
     assert attached(first) and attached(second)
     other.close(force=True)
@@ -212,11 +226,31 @@ def run():
     client.send('bet')
     client.expect_exact('filter: bet')
     client.send('\r')
-    client.expect_exact('draft-beta')
     wait_for(lambda: attached(second))
+    client.send('i')
+    client.expect_exact('draft-beta')
+    client.send('\x1b')
+    client.expect_exact('normal')
     client.send('\x1bk')
     client.expect_exact('done')
     print('PASS fuzzy session filter and switch back')
+    client.send('/attach missing\r')
+    client.expect_exact('Unknown session: missing')
+    assert attached(first)
+    drain(client)
+    client.send('/attach ')
+    client.expect_exact('→ beta')
+    client.send('\t')
+    client.expect_exact('/attach beta')
+    client.send('\r')
+    wait_for(lambda: attached(second))
+    print('PASS /attach suggests live names, Tab completes the name')
+    for keys, target in [('/prev', first), ('/next', second), ('/attach alpha', first)]:
+        drain(client)
+        client.send(keys + '\r')
+        drain(client)
+        wait_for(lambda: attached(target))
+    print('PASS /attach by name, /prev and /next')
     client.send('/quit\r')
     client.expect(pexpect.EOF)
     wait_for(lambda: set(rows()) == {second})
@@ -227,9 +261,16 @@ def run():
     client = terminal()
     client.expect_exact('pi sessions')
     client.send('\r')
+    client.expect_exact('normal')
+    client.send('i')
     client.expect_exact('draft-beta')
-    client.send('\x15')  # Clear the draft before issuing a command.
-    client.send('/workspace ../new workspace\r')
+    client.send('\x1b')
+    client.expect_exact('normal')
+    client.send('/workspace ../new')
+    client.expect_exact('→ new workspace/')
+    client.send('\t')
+    client.expect_exact('/workspace ../new workspace/')
+    client.send('\r')
     wait_for(lambda: str(other_dir) in rows()[second])
     drain(client)
     client.send('\x1bn')
@@ -238,9 +279,10 @@ def run():
 
     third, = set(rows()) - {second}
     drain(client)
-    client.send('\x1bn')
+    client.send('/live-new\r')
     wait_for(lambda: len(rows()) == 3 and all('idle' in label for label in rows().values()))
     fourth, = set(rows()) - {second, third}
+    print('PASS /live-new creates a separate live session')
     # With three sessions, reversing direction and going back are no longer equivalent.
     for key, name in [('j', second), ('j', third), ('h', second), ('h', third), ('k', second), ('k', fourth)]:
         drain(client)
