@@ -10,7 +10,7 @@ My setup for the [pi](https://pi.dev) coding agent, as one pi package.
 - Resources: caps on pi's CPU, memory and processes, the llama.cpp router inside them, a lower-case footer with the session count, free ram/cpu/vram, and `/quit-all`.
 - Workspace: the session's folder in the terminal title; `/workspace <path>` moves the session.
 - [Live sessions](docs/live.md): run `pi` to start or reattach. Click **sessions N** or press Alt+S for the lower-case sessions/history menu with fuzzy filtering. Alt+J/K cycle, Alt+H toggles between the last two, Alt+N starts another and `/detach` returns to the shell.
-- [Navigation and search](docs/navigation.md): Alt+V enters vim-style scrolling (j/k, Ctrl+D/U, Ctrl+F/B, gg/G), `/` searches the transcript, n/N cycles matches, Alt+/ searches directly, and the footer shows lowercase mode/search state.
+- [Navigation and search](docs/navigation.md): Alt+V switches between prompt and navigate. Move the transcript cursor with the arrows or hjkl. Open fuzzy search with `/` in navigate or Alt+/ from either mode. Run `/help` for the shortcut guide.
 - PDF reader: `pdf_reader` reads local PDFs as page-numbered text with Poppler.
 - Ebook reader: [ebook-hero](https://github.com/AhmedKishki/ebook-hero) is a work in progress, to be integrated later.
 

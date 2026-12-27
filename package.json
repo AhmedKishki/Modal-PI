@@ -14,6 +14,7 @@
 			"./extensions/resources.ts",
 			"./extensions/workspace.ts",
 			"./extensions/navigation.ts",
+			"./extensions/help.ts",
 			"./extensions/switch.ts",
 			"./extensions/quit.ts",
 			"./extensions/pdf-reader.ts"

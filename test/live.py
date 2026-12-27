@@ -128,6 +128,8 @@ def run():
 
     client.expect_exact('sessions 2', timeout=8)
     client.send('draft-beta')
+    client.send('\x1bv')
+    client.expect_exact('navigate')
     client.send('\x1bs')
     client.expect_exact('sessions 2  history')
     client.send('\t')
@@ -136,6 +138,8 @@ def run():
     time.sleep(.3)
     assert attached(second)
     drain(client)
+    client.send('\x1bv')
+    client.expect_exact('prompt')
     client.send('\x1bs')
     client.expect_exact('sessions 2  history')
     client.expect_exact('alpha')
@@ -162,7 +166,7 @@ def run():
 
     for y, name, marker in [(5, first, 'running'), (6, second, 'draft-beta')]:
         drain(client)
-        click(client, 3, 32)  # Footer, including during a running tool.
+        click(client, 12, 32)  # Footer sessions, after the mode label.
         client.expect_exact('sessions 2  history')
         drain(client)
         click(client, 100, y)

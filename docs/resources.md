@@ -18,7 +18,7 @@ The launcher runs Pi at nice 19. The shpool daemon is separate from the Pi scope
 
 ## Footer
 
-`extensions/resources.ts` uses one lowercase line for the [sessions count](live.md), free resources, model, thinking level and context usage, for example `sessions 2 · ram 12.4 gib · cpu 84% · model · off · ctx 24%`. Resources update every 5 seconds and are the first fields dropped when the terminal narrows. In fullscreen, click **sessions N** to switch, or click the model or thinking level to change it.
+`extensions/resources.ts` uses one lowercase line starting with the mode (`prompt` or `navigate`) for the [sessions count](live.md), free resources, model, thinking level and context usage, for example `prompt · sessions 2 · ram 12.4 gib · cpu 84% · model · off · ctx 24%`. Resources update every 5 seconds and are the first fields dropped when the terminal narrows. In fullscreen, click **sessions N** to switch, or click the model or thinking level to change it.
 
 - `ram`: available memory, no more than `pi.slice` has left under its cap.
 - `cpu`: idle share of all CPUs.

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { type Component, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { navigationState } from "./navigation.ts";
+import { isNavigating } from "./navigation.ts";
 
 const INTERVAL_MS = 5000;
 const GIB = 1024 ** 3;
@@ -103,15 +103,14 @@ export default function (pi: ExtensionAPI) {
 			return {
 				invalidate() {},
 				render(width) {
+					const mode: Part = { text: isNavigating() ? "navigate" : "prompt" };
 					const sessions: Part = { text: `sessions ${sessionCount}`, click: () => pi.sendUserMessage("/sessions", { expandPromptTemplates: true }) };
-					const navState = navigationState();
-					const nav: Part[] = navState.active ? [{ text: navState.searching ? `search ${navState.query}`.trimEnd() : "nav" }] : [];
 					const metrics: Part[] = resources.map((text) => ({ text }));
 					const model: Part = { text: (ctx.model?.name || ctx.model?.id || "no model").toLowerCase().replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " "), click: openModelPicker };
 					const thinking: Part = { text: pi.getThinkingLevel().toLowerCase(), click: () => void openThinkingPicker() };
 					const percent = ctx.getContextUsage()?.percent;
 					const context: Part = { text: `ctx ${percent == null ? "–" : `${Math.round(percent)}%`}` };
-					const parts = () => [sessions, ...nav, ...metrics, model, thinking, context];
+					const parts = () => [mode, sessions, ...metrics, model, thinking, context];
 					while (metrics.length && lineWidth(parts()) > width) metrics.pop();
 					const overflow = lineWidth(parts()) - width;
 					if (overflow > 0) model.text = truncateToWidth(model.text, Math.max(1, visibleWidth(model.text) - overflow));

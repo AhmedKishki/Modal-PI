@@ -1,6 +1,6 @@
 # Live Pi sessions
 
-Run `pi` in a project directory. With no live sessions, it starts one. Otherwise, use ↑/↓ and Enter to reattach or choose **+ new session**. Esc returns to the shell. A session marked **attached** is in another terminal; detach there first. The fullscreen footer shows **sessions N**.
+Run `pi` in a project directory. With no live sessions, it starts one. Otherwise, use ↑/↓ and Enter to reattach or choose **+ new session**. Esc returns to the shell. A session marked **attached** is in another terminal; detach there first. The fullscreen footer starts with `prompt` or `navigate` and shows **sessions N**.
 
 | Key or command | Action |
 |---|---|
@@ -16,7 +16,7 @@ Click a session or use ↑/↓ and Enter to switch immediately. `/sessions` and 
 
 **Tab** opens saved **history**. Enter resumes a saved conversation when idle; Ctrl+R renames it. Use **sessions** for a conversation that's already open. Switching live sessions preserves running tools and drafts. **history**, `/resume` and `/new` replace the conversation instead. Sessions in the same directory share files, so avoid simultaneous edits to the same file.
 
-For keyboard scrolling and search in the transcript, see [navigation](navigation.md).
+For keyboard scrolling and search in the transcript, see [navigation](navigation.md). Run `/help` for a concise manual of all pi-loadout features.
 
 ## Setup
 
