@@ -8,7 +8,7 @@ function publishActivity(pi: ExtensionAPI, file: string) {
 	let waiting = false;
 	function publish(ctx: ExtensionContext) {
 		if (ctx.mode !== "tui") return;
-		const activity = waiting ? "Waiting" : ctx.isIdle() ? "Idle" : "Working";
+		const activity = waiting ? "waiting" : ctx.isIdle() ? "idle" : "working";
 		const name = ctx.sessionManager.getSessionName();
 		writeFileSync(`${file}.tmp`, `${activity} · ${name ? `${name} · ` : ""}${ctx.cwd}`, { mode: 0o600 });
 		renameSync(`${file}.tmp`, file);

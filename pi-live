@@ -36,8 +36,13 @@ def labels(live):
         try:
             label = (STATE / name).read_text()
         except FileNotFoundError:
-            label = 'Starting'
-        attached = ' [attached]' if session['attachments'] else ''
+            label = 'starting'
+        # Older running sessions can still have title-case status files.
+        parts = label.split(' · ', 1)
+        if parts[0] in ('Working', 'Waiting', 'Idle', 'Starting'):
+            parts[0] = parts[0].lower()
+        label = ' · '.join(parts)
+        attached = ' attached' if session['attachments'] else ''
         rows[name] = f"{index}{attached} · {''.join(c for c in label if c.isprintable())}"
     return rows
 
@@ -45,8 +50,8 @@ def labels(live):
 def pick(screen, rows):
     curses.set_escdelay(50)
     curses.curs_set(0)
-    choices = [*rows.items(), ('new', '+ New session')]
-    index = next(i for i, (_, label) in enumerate(choices) if ' [attached] · ' not in label)
+    choices = [*rows.items(), ('new', '+ new session')]
+    index = next(i for i, (_, label) in enumerate(choices) if ' attached · ' not in label)
     while True:
         height, width = screen.getmaxyx()
         if height < 3 or width < 4:
@@ -54,7 +59,7 @@ def pick(screen, rows):
         page = height - 2
         start = index // page * page
         screen.erase()
-        screen.addnstr(0, 0, 'Pi sessions   ↑↓ select · Enter open · Esc cancel', width - 1, curses.A_BOLD)
+        screen.addnstr(0, 0, 'pi sessions   ↑↓ select · enter open · esc cancel', width - 1, curses.A_BOLD)
         for y, (_, label) in enumerate(choices[start:start + page], 1):
             screen.addnstr(y, 0, label, width - 1, curses.A_REVERSE if start + y - 1 == index else 0)
         key = screen.getch()

@@ -13,6 +13,7 @@
 			"./extensions/subagent.ts",
 			"./extensions/resources.ts",
 			"./extensions/workspace.ts",
+			"./extensions/navigation.ts",
 			"./extensions/switch.ts",
 			"./extensions/quit.ts",
 			"./extensions/pdf-reader.ts"

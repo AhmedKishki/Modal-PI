@@ -38,7 +38,7 @@ def pool(*args):
 
 
 def attached(name):
-    return '[attached]' in rows().get(name, '')
+    return ' attached · ' in rows().get(name, '')
 
 
 def pids_in_pool():
@@ -79,9 +79,9 @@ def check_shell(term):
     output = term.logfile_read.getvalue().split('SHELL-RESTORED')[0]
     # A repaint can arrive before shpool finishes restoring the alternate screen.
     modes = {}
-    assert 'RAM ' in output, 'Did not exercise the fullscreen footer'
-    for event in re.finditer(r'\x1b\[\?([0-9;]+)([hl])|RAM ', output):
-        if event[0] == 'RAM ':
+    assert 'ram ' in output, 'Did not exercise the fullscreen footer'
+    for event in re.finditer(r'\x1b\[\?([0-9;]+)([hl])|ram ', output):
+        if event[0] == 'ram ':
             assert modes.get(1049), 'Pi drew its footer on the Bash screen'
         else:
             for number in event[1].split(';'):
@@ -110,11 +110,11 @@ def run():
     client.send('/name alpha\r')
     wait_for(lambda: 'alpha' in rows()[first])
     client.send('start\r')
-    wait_for(lambda: 'Working' in rows()[first] and (work / 'running').exists())
+    wait_for(lambda: 'working' in rows()[first] and (work / 'running').exists())
     client.send('\x1bn')  # Alt+N while the scripted model is running a tool
     wait_for(lambda: len(rows()) == 2)
     second, = set(rows()) - {first}
-    wait_for(lambda: 'Idle' in rows()[second])
+    wait_for(lambda: 'idle' in rows()[second])
     drain(client)
     client.send('/name beta\r')
     wait_for(lambda: 'beta' in rows()[second])
@@ -126,30 +126,31 @@ def run():
         assert os.getpriority(os.PRIO_PROCESS, pid) == 19
     print('PASS Alt+N while busy, same workspace, separate Pi processes in pi.slice')
 
+    client.expect_exact('sessions 2', timeout=8)
     client.send('draft-beta')
     client.send('\x1bs')
-    client.expect_exact('[SESSIONS]')
+    client.expect_exact('sessions 2  history')
     client.send('\t')
-    client.expect_exact('[HISTORY]')
+    client.expect_exact('history ')
     client.send('\x1b')
     time.sleep(.3)
     assert attached(second)
     drain(client)
     client.send('\x1bs')
-    client.expect_exact('[SESSIONS]')
+    client.expect_exact('sessions 2  history')
     client.expect_exact('alpha')
     drain(client)
     client.send('\x1b[B\r')  # First session after + New session
     client.expect_exact('running')
     wait_for(lambda: attached(first) and not attached(second))
     client.send('/switch\r')
-    client.expect_exact('[SESSIONS]')
-    wait_for(lambda: 'Waiting' in rows()[first])
+    client.expect_exact('sessions 2  history')
+    wait_for(lambda: 'waiting' in rows()[first])
     drain(client)
     client.send('\x1b[B\x1b[B\r')
     client.expect_exact('draft-beta')
     wait_for(lambda: attached(second) and not attached(first))
-    print('PASS Alt+S, Esc, /switch while working, Waiting state, unsent draft restored')
+    print('PASS Alt+S, Esc, /switch while working, waiting state, unsent draft restored')
 
     for key, name, marker in [('j', first, 'running'), ('k', second, 'draft-beta'),
                               ('h', first, 'running'), ('h', second, 'draft-beta')]:
@@ -159,10 +160,10 @@ def run():
         wait_for(lambda: attached(name))
     print('PASS Alt+J/K wrap, Alt+H toggles, unsent draft survives')
 
-    for y, name, marker in [(4, first, 'running'), (5, second, 'draft-beta')]:
+    for y, name, marker in [(5, first, 'running'), (6, second, 'draft-beta')]:
         drain(client)
         click(client, 3, 32)  # Footer, including during a running tool.
-        client.expect_exact('[SESSIONS]')
+        client.expect_exact('sessions 2  history')
         drain(client)
         click(client, 100, y)
         client.expect_exact(marker)
@@ -172,21 +173,21 @@ def run():
     client.close(force=True)
     wait_for(lambda: not attached(second))
     (work / 'finish').touch()
-    wait_for(lambda: (work / 'finished').exists() and 'Idle' in rows()[first])
+    wait_for(lambda: (work / 'finished').exists() and 'idle' in rows()[first])
     assert pids_in_pool() == pids
     print('PASS closing terminal, background completion and same PIDs')
 
     client = bash_terminal()
-    client.expect_exact('Pi sessions')
+    client.expect_exact('pi sessions')
     client.expect_exact('alpha')
     client.send('\r')
     client.expect_exact('done')
     other = terminal()
-    other.expect_exact('Pi sessions')
+    other.expect_exact('pi sessions')
     other.send('\r')  # First available session; alpha is already attached.
     other.expect_exact('draft-beta')
     client.send('/processes\r')  # Old command aliases the session picker.
-    client.expect_exact('[SESSIONS]')
+    client.expect_exact('sessions 2  history')
     client.send('\x1b[B\x1b[B\r')
     client.expect_exact('attached in another terminal')
     assert attached(first) and attached(second)
@@ -199,9 +200,19 @@ def run():
     print('PASS startup picker, reattach, /detach')
 
     client = terminal()
-    client.expect_exact('Pi sessions')
+    client.expect_exact('pi sessions')
     client.send('\r')
     client.expect_exact('done')
+    client.send('/switch\r')
+    client.expect_exact('sessions 2  history')
+    client.send('bet')
+    client.expect_exact('filter: bet')
+    client.send('\r')
+    client.expect_exact('draft-beta')
+    wait_for(lambda: attached(second))
+    client.send('\x1bk')
+    client.expect_exact('done')
+    print('PASS fuzzy session filter and switch back')
     client.send('/quit\r')
     client.expect(pexpect.EOF)
     wait_for(lambda: set(rows()) == {second})
@@ -210,7 +221,7 @@ def run():
     other_dir = home / 'new workspace'
     other_dir.mkdir()
     client = terminal()
-    client.expect_exact('Pi sessions')
+    client.expect_exact('pi sessions')
     client.send('\r')
     client.expect_exact('draft-beta')
     client.send('\x15')  # Clear the draft before issuing a command.
@@ -224,7 +235,7 @@ def run():
     third, = set(rows()) - {second}
     drain(client)
     client.send('\x1bn')
-    wait_for(lambda: len(rows()) == 3 and all('Idle' in label for label in rows().values()))
+    wait_for(lambda: len(rows()) == 3 and all('idle' in label for label in rows().values()))
     fourth, = set(rows()) - {second, third}
     # With three sessions, reversing direction and going back are no longer equivalent.
     for key, name in [('j', second), ('j', third), ('h', second), ('h', third), ('k', second), ('k', fourth)]:

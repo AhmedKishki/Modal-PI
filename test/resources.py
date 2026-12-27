@@ -66,10 +66,10 @@ def check(case: str, condition: bool, text: str) -> None:
 
 
 text = footer([], ENV)
-check("R1 free RAM and CPU", re.fullmatch(r"free: RAM \d+\.\d GiB, CPU \d+%(, VRAM \d+\.\d GiB)?", text) is not None, text)
+check("R1 free RAM and CPU", re.fullmatch(r"free: ram \d+\.\d gib, cpu \d+%(, vram \d+\.\d gib)?", text) is not None, text)
 
 text = footer([], FAKE_GPU)
-check("R2 free VRAM of all GPUs", text.endswith(", VRAM 7.8 GiB") and calls.exists(), text)
+check("R2 free VRAM of all GPUs", text.endswith(", vram 7.8 gib") and calls.exists(), text)
 
 calls.unlink(missing_ok=True)
 subprocess.run([PI, "--no-session", *EXTENSIONS, "--model", "scripted/model", "-p", "go"],
@@ -80,9 +80,9 @@ if subprocess.run(["systemctl", "--user", "cat", "pi.slice"], capture_output=Tru
     print("SKIP R4 in pi.slice: pi.slice is not installed")
 else:
     text = footer(["systemd-run", "--user", "--scope", "--quiet", "--slice=pi.slice"], ENV)
-    match = re.match(r"(\d+) process(es)? · free: RAM (\d+\.\d) GiB", text)
+    match = re.match(r"processes (\d+) · free: ram (\d+\.\d) gib", text)
     check("R4 in pi.slice: its processes and RAM under its cap",
-          match is not None and int(match[1]) >= 1 and float(match[3]) <= mem_total_gib() / 2 + 0.05, text)
+          match is not None and int(match[1]) >= 1 and float(match[2]) <= mem_total_gib() / 2 + 0.05, text)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

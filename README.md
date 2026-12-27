@@ -7,9 +7,10 @@ My setup for the [pi](https://pi.dev) coding agent, as one pi package.
 - Web: `web_search` finds sources; `web_fetch` reads web pages and PDFs.
 - Subagent: `subagent` hands a task to an agent (`web`, `worker`) with its own context and tools. Ctrl+O shows live activity.
 - Prompt templates: `/commit` and `/review`.
-- Resources: caps on pi's CPU, memory and processes, the llama.cpp router inside them, a footer with free RAM, CPU and VRAM, and `/quit-all`.
+- Resources: caps on pi's CPU, memory and processes, the llama.cpp router inside them, a lower-case footer with the session count, free ram/cpu/vram, and `/quit-all`.
 - Workspace: the session's folder in the terminal title; `/workspace <path>` moves the session.
-- [Live sessions](docs/live.md): run `pi` to start or reattach. Click **Sessions** or press Alt+S for live sessions and saved history. Alt+J/K cycle, Alt+H toggles between the last two, Alt+N starts another and `/detach` returns to the shell.
+- [Live sessions](docs/live.md): run `pi` to start or reattach. Click **sessions N** or press Alt+S for the lower-case sessions/history menu with fuzzy filtering. Alt+J/K cycle, Alt+H toggles between the last two, Alt+N starts another and `/detach` returns to the shell.
+- [Navigation and search](docs/navigation.md): Alt+V enters vim-style scrolling (j/k, Ctrl+D/U, Ctrl+F/B, gg/G), `/` searches the transcript, n/N cycles matches, Alt+/ searches directly, and the footer shows lowercase mode/search state.
 - PDF reader: `pdf_reader` reads local PDFs as page-numbered text with Poppler.
 - Ebook reader: [ebook-hero](https://github.com/AhmedKishki/ebook-hero) is a work in progress, to be integrated later.
 

@@ -18,15 +18,16 @@ The launcher runs Pi at nice 19. The shpool daemon is separate from the Pi scope
 
 ## Footer
 
-`extensions/resources.ts` uses one line for [Sessions](live.md), free resources, model, thinking level and context usage. Resources update every 5 seconds and are the first fields dropped when the terminal narrows. In fullscreen, click **Sessions** to switch, or click the model or thinking level to change it.
+`extensions/resources.ts` uses one lowercase line for the [sessions count](live.md), free resources, model, thinking level and context usage, for example `sessions 2 · ram 12.4 gib · cpu 84% · model · off · ctx 24%`. Resources update every 5 seconds and are the first fields dropped when the terminal narrows. In fullscreen, click **sessions N** to switch, or click the model or thinking level to change it.
 
-- RAM: available memory, no more than `pi.slice` has left under its cap.
-- CPU: idle share of all CPUs.
-- VRAM: free memory of NVIDIA GPUs, shown when `nvidia-smi` runs.
+- `ram`: available memory, no more than `pi.slice` has left under its cap.
+- `cpu`: idle share of all CPUs.
+- `vram`: free memory of NVIDIA GPUs, shown when `nvidia-smi` runs.
 
 ## Test
 
 ```bash
 python3 test/resources.py
 python3 test/quit.py
+python3 test/reading.py
 ```
