@@ -35,7 +35,7 @@ if name == "curl":
     place = os.path.join(os.environ["HOME"], places[sys.argv[-1]])
     print(f"mkdir -p {os.path.dirname(place)} && cp {sys.argv[0]} {place}")
 """.replace("CALLS", repr(str(calls)))
-for name in ("npm", "systemctl", "curl"):
+for name in ("npm", "systemctl", "curl", "shpool"):
     (fake_bin / name).write_text(RECORDER)
     (fake_bin / name).chmod(0o755)
 (fake_bin / "pi").symlink_to(shutil.which("pi"))
@@ -64,12 +64,24 @@ check("I4 grep, find and ls on, once; other tools and settings kept",
       settings.get("defaultTools") == ["+codemode", "+grep", "+find", "+ls"] and settings.get("theme") == "dark", settings)
 check("I5 pi.slice linked", ["systemctl", str(REPO), "--user", "link", str(REPO / "systemd" / "pi.slice")] in logged
       and ["systemctl", str(REPO), "--user", "daemon-reload"] in logged, logged)
-check("I6 pi function in ~/.bashrc, once",
-      bashrc.count('pi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }') == 1, bashrc)
+check("I6 pi function in ~/.bashrc, once", bashrc.count('live/pi.bash') == 1, bashrc)
 check("I7 llama.service enabled and started",
       ["systemctl", str(REPO), "--user", "enable", "--now", str(REPO / "systemd" / "llama.service")] in logged, logged)
 check("I8 uv and llama installed once",
       [call[-1] for call in logged if call[0] == "curl"] == ["https://astral.sh/uv/install.sh", "https://llama.app/install.sh"], logged)
+
+(tmp / '.bashrc').write_text('export KEEP=1\npi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }\n')
+subprocess.run(['sh', str(REPO / 'install.sh')], cwd=tmp, env=env, capture_output=True, check=True, timeout=120)
+upgraded = (tmp / '.bashrc').read_text()
+check('I9 upgrade old pi hook without disturbing user settings', upgraded.count('live/pi.bash') == 1
+      and 'pi()' not in upgraded and 'export KEEP=1' in upgraded, upgraded)
+(fake_bin / 'pi').unlink()
+(fake_bin / 'pi').write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+(fake_bin / 'pi').chmod(0o755)
+for i, (command, expected) in enumerate([('pi --model "two words"', '--model\ntwo words'), ('pi', ''), ('command pi --version', '--version')], 10):
+    result = subprocess.run(['bash', '--noprofile', '--norc', '-c', 'source ~/.bashrc; ' + command],
+                            cwd=tmp, env=env, capture_output=True, text=True, timeout=10)
+    check(f'I{i} pass through {command}', result.returncode == 0 and result.stdout.strip() == expected, result)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

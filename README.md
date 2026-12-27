@@ -9,7 +9,7 @@ My setup for the [pi](https://pi.dev) coding agent, as one pi package.
 - Prompt templates: `/commit` and `/review`.
 - Resources: caps on pi's CPU, memory and processes, the llama.cpp router inside them, a footer with free RAM, CPU and VRAM, and `/quit-all`.
 - Workspace: the session's folder in the terminal title; `/workspace <path>` moves the session.
-- Live switching: `/switch` opens the tmux picker inside Pi. `/processes` (or click the process count in fullscreen) opens a panel for live processes and saved sessions. See [Resources](docs/resources.md#process-panel).
+- [Live sessions](docs/live.md): run `pi` to start or reattach. Click **Sessions** or press Alt+S for live sessions and saved history. Alt+J/K cycle, Alt+H toggles between the last two, Alt+N starts another and `/detach` returns to the shell.
 - PDF reader: `pdf_reader` reads local PDFs as page-numbered text with Poppler.
 - Ebook reader: [ebook-hero](https://github.com/AhmedKishki/ebook-hero) is a work in progress, to be integrated later.
 
@@ -25,4 +25,10 @@ Clone the repository, then run in it:
 
 It installs [uv](https://docs.astral.sh/uv/) and [llama.cpp](https://llama.app) when they are missing, the npm packages and the pi package, turns on `grep`, `find` and `ls`, links `systemd/pi.slice`, starts the llama.cpp router and adds the `pi` function to `~/.bashrc`. Running it again changes nothing.
 
-It needs pi, npm, curl and systemd; PDF reading in `pdf_reader` and `web_fetch` needs `poppler-utils`.
+It needs pi, npm, curl, systemd, Python 3 with curses and [shpool](https://github.com/shell-pool/shpool) (tested with 0.11.8). PDF reading in `pdf_reader` and `web_fetch` needs `poppler-utils`.
+
+After installation, open a new Bash terminal or run `source ~/.bashrc`. The shell function only intercepts bare interactive `pi`. Use `command pi` to bypass it.
+
+## TODO
+
+- [ ] Add request–response messaging between live Pi sessions so one session can send a task to another and receive its answer without sharing the full conversation.

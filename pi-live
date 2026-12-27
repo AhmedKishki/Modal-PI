@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Interactive Pi launcher. Only the foreground client changes; shpool owns the Pi sessions."""
+
+import curses
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import termios
+import time
+
+HERE = Path(__file__).resolve()
+CONFIG = HERE.parent / 'live/shpool.toml'
+if not os.environ.get('XDG_RUNTIME_DIR'):
+    sys.exit('pi-live needs a systemd user session (XDG_RUNTIME_DIR is unset).')
+STATE = Path(os.environ['XDG_RUNTIME_DIR']) / 'pi-loadout'
+SHPOOL = shutil.which('shpool') or str(Path.home() / '.cargo/bin/shpool')
+POOL = [SHPOOL, '-s', str(STATE / 'pool.sock'), '-c', str(CONFIG)]
+START = 'systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi'
+
+
+def sessions(start=False):
+    output = subprocess.check_output([*POOL, '-d' if start else '-D', 'list', '--json'], timeout=7)
+    live = sorted(json.loads(output)['sessions'], key=lambda s: (s['started_at_unix_ms'], s['name']))
+    return {s['name']: s for s in live if re.fullmatch(r'pi-[0-9a-f]{12}', s['name'])}
+
+
+def labels(live):
+    # Only shpool determines liveness. A crash can leave an obsolete status file.
+    rows = {}
+    for index, (name, session) in enumerate(live.items(), 1):
+        try:
+            label = (STATE / name).read_text()
+        except FileNotFoundError:
+            label = 'Starting'
+        attached = ' [attached]' if session['attachments'] else ''
+        rows[name] = f"{index}{attached} · {''.join(c for c in label if c.isprintable())}"
+    return rows
+
+
+def pick(screen, rows):
+    curses.set_escdelay(50)
+    curses.curs_set(0)
+    choices = [*rows.items(), ('new', '+ New session')]
+    index = next(i for i, (_, label) in enumerate(choices) if ' [attached] · ' not in label)
+    while True:
+        height, width = screen.getmaxyx()
+        if height < 3 or width < 4:
+            sys.exit('Please enlarge the terminal.')
+        page = height - 2
+        start = index // page * page
+        screen.erase()
+        screen.addnstr(0, 0, 'Pi sessions   ↑↓ select · Enter open · Esc cancel', width - 1, curses.A_BOLD)
+        for y, (_, label) in enumerate(choices[start:start + page], 1):
+            screen.addnstr(y, 0, label, width - 1, curses.A_REVERSE if start + y - 1 == index else 0)
+        key = screen.getch()
+        if key in (27, 3):
+            return None
+        if key in (10, 13, curses.KEY_ENTER):
+            return choices[index][0]
+        if key in (curses.KEY_UP, curses.KEY_DOWN):
+            index = (index + (1 if key == curses.KEY_DOWN else -1)) % len(choices)
+
+
+def available(name):
+    # The previous client can take a few hundred ms to release the PTY. Never force it.
+    for _ in range(15):
+        session = sessions().get(name)
+        if not session:
+            sys.exit('That Pi has exited.')
+        if session['status'] == 'Disconnected':
+            return
+        time.sleep(.05)
+    sys.exit('That Pi is attached in another terminal.')
+
+
+def handoff(target, cwd):
+    current = os.environ.get('SHPOOL_SESSION_NAME')
+    live = sessions()
+    clients = live.get(current, {}).get('attachments', [])
+    if len(clients) != 1:
+        sys.exit('No terminal attached to this Pi.')
+    # Only this terminal's launcher knows which session it just came from.
+    attachment = f"{current}-{clients[0]['pid']}"
+    if target == 'last':
+        back = STATE / f'back-{attachment}'
+        if not back.exists():
+            sys.exit('No previous session in this terminal.')
+        target = back.read_text()
+    elif target in ('next', 'previous'):
+        choices = [name for name, item in live.items() if name == current or not item['attachments']]
+        if len(choices) == 1:
+            sys.exit('No other available session. Alt+N starts one.')
+        step = 1 if target == 'next' else -1
+        target = choices[(choices.index(current) + step) % len(choices)]
+    if target not in ('new', 'detach'):
+        available(target)
+    request = STATE / f'next-{attachment}'
+    if target != 'detach':
+        request.write_text(json.dumps([target, cwd]))
+    try:
+        subprocess.run([*POOL, '-D', 'detach', current], check=True, timeout=3)
+    except Exception:
+        request.unlink(missing_ok=True)
+        raise
+
+
+def launch():
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.exit('pi-live needs a terminal. Use pi for non-interactive commands.')
+    if os.environ.get('PI_LIVE'):
+        sys.exit('Already inside pi-live. Use Alt+N or /switch.')
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    os.environ.update(PI_LIVE=str(HERE), PI_LIVE_DIR=str(STATE))
+    live = sessions(start=True)
+    target = curses.wrapper(pick, labels(live)) if live else 'new'
+    if not target:
+        return
+    tty = termios.tcgetattr(sys.stdin)
+    try:
+        # Pi can repaint before shpool finishes its reattach handshake. Keep even
+        # that first frame off the shell's screen.
+        sys.stdout.write('\x1b[?1049h')
+        sys.stdout.flush()
+        return attach(target)
+    finally:
+        # Detach leaves Pi running, so its normal TUI shutdown never reaches Bash.
+        # Restore only the outer terminal, once, after the last shpool client exits.
+        sys.stdout.write(
+            '\x1b[?2026l\x1b[0m'                         # End synchronized output and styling
+            '\x1b[<16u\x1b[=0;1u\x1b[>4;0m'             # Kitty keys and modifyOtherKeys
+            '\x1b[?2004;1000;1002;1003;1004;1006;2031l'  # Paste, mouse, focus, theme reports
+            '\x1b[?1049l\x1b[?7;25h'                     # Main screen, line wrap and cursor
+        )
+        sys.stdout.flush()
+        termios.tcsetattr(sys.stdin, termios.TCSAFLUSH, tty)
+
+
+def attach(target):
+    previous = None
+    cwd = os.getcwd()
+    while target:
+        if target == 'new':
+            name = 'pi-' + secrets.token_hex(6)
+            command = START
+        else:
+            available(target)
+            name = target
+            # attach creates missing sessions. Don't silently replace a Pi that just quit.
+            command = '/usr/bin/false'
+        client = subprocess.Popen([*POOL, '-D', 'attach', '--dir', '.', '--cmd', command, name], cwd=cwd)
+        back = STATE / f'back-{name}-{client.pid}'
+        if previous:
+            back.write_text(previous)
+        try:
+            result = client.wait()
+        finally:
+            back.unlink(missing_ok=True)
+        previous = name
+        request = STATE / f'next-{name}-{client.pid}'
+        if not request.exists():
+            return result  # /quit, /detach, or a closed terminal
+        target, cwd = json.loads(request.read_text())
+        request.unlink()
+
+
+if __name__ == '__main__':
+    try:
+        if len(sys.argv) == 1:
+            sys.exit(launch())
+        elif sys.argv[1:] == ['--list']:
+            print(json.dumps(labels(sessions())))
+        elif len(sys.argv) == 4 and sys.argv[1] == '--go':
+            handoff(sys.argv[2], sys.argv[3])
+        else:
+            sys.exit('Usage: pi-live (for other options use pi)')
+    except (OSError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        sys.exit(f'pi-live: {error}')

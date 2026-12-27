@@ -1,0 +1,7 @@
+# Used only by ./pi-live, not the user's normal shpool daemon.
+session_restore_engine = "vterm"
+prompt_prefix = ""
+forward_env = [
+    "HOME", "PATH", "COLORTERM", "TERM_PROGRAM", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
+    "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "PI_OFFLINE", "PI_LIVE", "PI_LIVE_DIR",
+]

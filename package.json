@@ -12,7 +12,6 @@
 			"./extensions/web.ts",
 			"./extensions/subagent.ts",
 			"./extensions/resources.ts",
-			"./extensions/processes.ts",
 			"./extensions/workspace.ts",
 			"./extensions/switch.ts",
 			"./extensions/quit.ts",
