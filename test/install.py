@@ -50,9 +50,12 @@ def install():
 
 contract = agent_dir / 'human-agent-contract.md'
 runs = [install()]
-installed = contract.read_bytes() if contract.is_file() else None
-contract.write_text('custom contract')
+created = contract.exists()
+legacy = {agent_dir / 'contract.md': 'custom terms', agent_dir / 'AI_HUMAN_AGREEMENT.md': 'old terms'}
+for path, text in legacy.items():
+    path.write_text(text)
 runs.append(install())
+migrated = contract.exists()
 
 settings = json.loads((agent_dir / "settings.json").read_text())
 logged = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
@@ -79,17 +82,25 @@ check("I7 llama.service enabled and started",
 check("I8 uv and llama installed once",
       [call[-1] for call in logged if call[0] == "curl"] == ["https://astral.sh/uv/install.sh", "https://llama.app/install.sh"], logged)
 
-check('fresh install copies the bundled contract', installed == (REPO / 'contract/human-agent-contract.md').read_bytes(), installed)
-check('reinstall preserves the local contract', contract.read_text() == 'custom contract', contract)
-contract.unlink()
-(agent_dir / 'AI_HUMAN_AGREEMENT.md').write_text('custom terms')
+check('installer does not create or migrate a contract', not created and not migrated, (created, migrated))
+contract.write_text('custom local contract')
 (tmp / '.bashrc').write_text('export KEEP=1\npi() { systemd-run --user --scope --quiet --slice=pi.slice nice -n 19 pi "$@"; }\n')
 install().check_returncode()
-check('upgrade keeps custom terms from the old filename', contract.read_text() == 'custom terms', contract)
-contract.unlink()
-(agent_dir / 'contract.md').write_text('updated terms')
-install().check_returncode()
-check('upgrade prefers contract.md over the older agreement', contract.read_text() == 'updated terms', contract)
+local = {**legacy, contract: 'custom local contract'}
+check('reinstall leaves local contract files untouched', all(path.read_text() == text for path, text in local.items()), list(local))
+
+bundle = REPO / 'contract/human-agent-contract.md'
+report = subprocess.run(
+    ['pi', '--no-session', '--no-tools', '--no-mcp', '--no-skills', '--no-context-files',
+     '-e', str(REPO / 'test/scripted-model.ts'), '--model', 'scripted/model', '-p', '/contract', 'go'],
+    cwd=tmp, env={**env, 'SCRIPTED_AGENT': 'report', 'SCRIPTED_PROVIDER': 'scripted', 'SCRIPTED_CALLS': '[]'},
+    capture_output=True, text=True, timeout=60, check=True,
+)
+system = json.loads(report.stdout)['system']
+check('installed package loads only its bundled contract', system.count(bundle.read_text().strip()) == 1
+      and all(text not in system for text in local.values()), report.stdout)
+check('/contract shows the bundled file', f'Contract: {bundle} (loaded on the next run)' in report.stderr, report.stderr)
+
 upgraded = (tmp / '.bashrc').read_text()
 check('I9 upgrade old pi hook without disturbing user settings', upgraded.count('live/pi.bash') == 1
       and 'pi()' not in upgraded and 'export KEEP=1' in upgraded, upgraded)

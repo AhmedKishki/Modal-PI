@@ -48,6 +48,13 @@ Unknown commands stay local and never become prompts. Slash commands that contro
 
 The cursor remembers its column across short lines and follows output only on the last line. Move up one line to keep your place. Selection pauses following, too. Press `G` with no selection to catch up.
 
+### Copy into a prompt
+
+1. `Shift+Arrows` or `v` then arrows: highlight text.
+2. `y`: copy.
+3. `i`: enter insert mode.
+4. `Ctrl+Shift+V`: paste (Ptyxis).
+
 ## Search
 
 Press `?` or Alt+/ in normal mode. Search ignores case and matches one rendered line at a time. For example, `ndle` matches `needle`. Literal matches come first. Use ↑/↓ to preview, Enter to jump, Esc to cancel, and `n` / `N` to cycle after jumping.

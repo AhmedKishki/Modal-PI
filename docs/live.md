@@ -32,3 +32,7 @@ Each managed Pi runs at nice 19 in [pi.slice](resources.md). `/quit-all` asks fo
 ## Tests
 
 Run `python3 test/install.py`, `python3 test/live.py` and `python3 test/reading.py` from the checkout. The live test uses `pexpect`, real terminals, a private shpool daemon, a temporary home and an offline scripted model. It also checks that Bash accepts input and stays quiet after detach.
+
+## TODO
+
+- [ ] Exchange tasks and replies between live sessions without sharing full conversations.

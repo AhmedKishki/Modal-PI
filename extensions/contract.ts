@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { fileURLToPath } from "node:url";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 const SECTION = "contract";
+const file = fileURLToPath(new URL("../contract/human-agent-contract.md", import.meta.url));
 
 export default function (pi: ExtensionAPI) {
-	const file = join(getAgentDir(), "human-agent-contract.md");
 	let warned = false;
 
 	function readContract(): string | undefined {
