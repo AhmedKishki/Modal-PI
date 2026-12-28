@@ -10,7 +10,7 @@ const HELP = [
 	"  alt+v       toggle normal / insert · each window preserves its draft",
 	"  prompt      enter sends text to agent · shift+enter newline · alt+enter queue",
 	"  command     / or ! starts fresh · esc keeps draft · ↑ after / or ! recalls it",
-	"  complete    ↑↓ choose · tab completes · enter runs only the typed text",
+	"  complete    ↑↓ choose · tab completes · enter runs the highlighted command",
 	"  labels      local: Pi command · agent: prompt template or skill",
 	"  search      ? or alt+/ fuzzy · ↑↓ choose · enter jump · n/N next/previous",
 	"  move        arrows or hjkl · home/end · gg/G · ctrl+d/u · ctrl+f/b",
@@ -29,6 +29,10 @@ const HELP = [
 	"",
 	"workspace",
 	"  /workspace [path]   show or move workspace · !git status runs here",
+	"  /files              click workspace · browse files without changing directory",
+	"  /diff               click diff · staged, unstaged and untracked changes",
+	"  read only           arrows or hjkl · gg/G · ? search · enter open · esc back",
+	"                      v select · y copy · r refresh",
 	"  tab                 complete a folder for /workspace or a name for /attach",
 	"  /commit /review     prompt templates from normal mode",
 	"",
@@ -43,7 +47,7 @@ const HELP = [
 	"  /contract show status · /personality [name] set personality",
 	"  /help       show this manual",
 	"  window label bottom right: normal | insert",
-	"  footer: sessions N · ram · cpu · vram · model · thinking · ctx",
+	"  footer: sessions N · workspace · diff +N -N · vram · model · thinking · ctx",
 ];
 
 export default function (pi: ExtensionAPI) {

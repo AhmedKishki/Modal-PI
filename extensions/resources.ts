@@ -1,16 +1,12 @@
-/**
- * One-line footer with session, model, and thinking controls. Resource samples refresh every 5 seconds.
- *
- * RAM: MemAvailable, no more than pi.slice has left under its MemoryMax.
- * CPU: idle share of all CPUs since the last update.
- * VRAM: free memory of all NVIDIA GPUs, shown when nvidia-smi runs.
- */
+/** Interactive footer and the separate resource status for RPC clients. */
 
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { type Component, type TUI, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { type Component, type TUI, replaceControlCharacters, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { changes, type Count, type Totals } from "./changes.ts";
+import { openViewer } from "./viewer.ts";
 
 const INTERVAL_MS = 5000;
 const GIB = 1024 ** 3;
@@ -63,14 +59,24 @@ export default function (pi: ExtensionAPI) {
 	pi.on("model_select", () => redraw?.());
 	pi.on("thinking_level_select", () => redraw?.());
 
+	for (const view of ["files", "diff"] as const) {
+		pi.registerCommand(view, {
+			description: view === "files" ? "Browse workspace files" : "Read staged, unstaged and untracked changes",
+			handler: (_args, ctx) => openViewer(pi, ctx, view),
+		});
+	}
+
 	pi.on("session_start", (_event, ctx) => {
 		// Print and JSON mode, and so every subagent, have no footer: nothing to update there.
 		if (!ctx.hasUI) return;
 		clearInterval(timer);
-		const slice = sliceDir();
+		const slice = ctx.mode === "rpc" ? sliceDir() : undefined;
 		let last: [number, number] = [0, 0];
 		let nvidia = true;
-		let resources: string[] = [];
+		let vram: string | undefined;
+		let totals: Totals | undefined;
+		const counts = new Map<string, Count>();
+		let updating = false;
 
 		if (ctx.mode === "tui") ctx.ui.setFooter((tui, theme, footer) => {
 			redraw = () => tui.requestRender();
@@ -103,15 +109,22 @@ export default function (pi: ExtensionAPI) {
 				render(width) {
 					const status = footer.getExtensionStatuses();
 					const sessions: Part = { text: status.get("pi-loadout.sessions") ?? "sessions …", click: () => pi.sendUserMessage("/sessions", { expandPromptTemplates: true }) };
-					const metrics: Part[] = resources.map((text) => ({ text }));
+					const workspace: Part = { text: replaceControlCharacters(basename(ctx.cwd) || "/"), click: () => void openViewer(pi, ctx, "files") };
+					const stats = totals ? `${theme.fg("success", `+${totals.added}`)} ${theme.fg("error", `-${totals.removed}`)}${totals.incomplete ? " …" : ""}` : "–";
+					const diff: Part = { text: `diff ${stats}`, click: () => void openViewer(pi, ctx, "diff") };
+					const metrics: Part[] = vram ? [{ text: vram }] : [];
 					const model: Part = { text: (ctx.model?.name || ctx.model?.id || "no model").toLowerCase().replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " "), click: openModelPicker };
 					const thinking: Part = { text: pi.getThinkingLevel().toLowerCase(), click: () => void openThinkingPicker() };
 					const percent = ctx.getContextUsage()?.percent;
 					const context: Part = { text: `ctx ${percent == null ? "–" : `${Math.round(percent)}%`}` };
-					const parts = () => [sessions, ...metrics, model, thinking, context];
-					while (metrics.length && lineWidth(parts()) > width) metrics.pop();
-					const overflow = lineWidth(parts()) - width;
-					if (overflow > 0) model.text = truncateToWidth(model.text, Math.max(1, visibleWidth(model.text) - overflow));
+					const parts = () => [sessions, workspace, diff, ...metrics, model, thinking, context];
+					if (lineWidth(parts()) > width) metrics.pop();
+					// Leave enough of each name to recognize it before collapsing either control.
+					for (const [part, min] of [[workspace, 12], [model, 6], [workspace, 1], [model, 1]] as const) {
+						const overflow = lineWidth(parts()) - width;
+						if (overflow <= 0) break;
+						part.text = truncateToWidth(part.text, Math.max(min, visibleWidth(part.text) - overflow), "…");
+					}
 					hits = [];
 					let start = 0;
 					const line = parts().map(({ text, click }) => {
@@ -133,28 +146,32 @@ export default function (pi: ExtensionAPI) {
 		});
 
 		const update = async () => {
+			if (updating) return;
+			updating = true;
 			try {
-				const [idle, total] = cpuTimes();
-				const free = [`ram ${(freeRam(slice) / GIB).toFixed(1)} gib`, `cpu ${Math.round((100 * (idle - last[0])) / (total - last[1]))}%`];
-				last = [idle, total];
-				// Publish the initial sample without waiting for the optional GPU query.
-				resources = free;
-				redraw?.();
+				if (ctx.mode === "tui") {
+					totals = await changes(pi, ctx.cwd, false, counts).then(result => result.totals, () => undefined);
+					redraw?.();
+				}
 				if (nvidia) {
-					const result = await pi.exec("nvidia-smi", ["--query-gpu=memory.free", "--format=csv,noheader,nounits"]);
-					// Without nvidia-smi the call fails once and is not made again.
+					const result = await pi.exec("nvidia-smi", ["--query-gpu=memory.free", "--format=csv,noheader,nounits"], { timeout: 3000 });
 					nvidia = result.code === 0;
 					const mib = result.stdout.split("\n").filter(Boolean).reduce((sum, line) => sum + Number(line), 0);
-					if (nvidia) free.push(`vram ${(mib / 1024).toFixed(1)} gib`);
+					vram = nvidia ? `vram ${(mib / 1024).toFixed(1)} gib` : undefined;
+					redraw?.();
 				}
-				if (ctx.mode === "tui") redraw?.();
-				else {
-					const count = slice ? new Set(slicePids(slice)).size : 0;
-					const prefix = slice ? `processes ${count} · ` : "";
+				if (ctx.mode !== "tui") {
+					const [idle, total] = cpuTimes();
+					const free = [`ram ${(freeRam(slice) / GIB).toFixed(1)} gib`, `cpu ${Math.round((100 * (idle - last[0])) / (total - last[1]))}%`];
+					last = [idle, total];
+					if (vram) free.push(vram);
+					const prefix = slice ? `processes ${new Set(slicePids(slice)).size} · ` : "";
 					ctx.ui.setStatus("resources", `${prefix}free: ${free.join(", ")}`);
 				}
 			} catch {
 				// A group can end while it is being read; the next update reads again.
+			} finally {
+				updating = false;
 			}
 		};
 		update();

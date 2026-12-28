@@ -79,9 +79,9 @@ def check_shell(term):
     output = term.logfile_read.getvalue().split('SHELL-RESTORED')[0]
     # A repaint can arrive before shpool finishes restoring the alternate screen.
     modes = {}
-    assert 'ram ' in output, 'Did not exercise the fullscreen footer'
-    for event in re.finditer(r'\x1b\[\?([0-9;]+)([hl])|ram ', output):
-        if event[0] == 'ram ':
+    assert 'ctx ' in output, 'Did not exercise the fullscreen footer'
+    for event in re.finditer(r'\x1b\[\?([0-9;]+)([hl])|ctx ', output):
+        if event[0] == 'ctx ':
             assert modes.get(1049), 'Pi drew its footer on the Bash screen'
         else:
             for number in event[1].split(';'):
@@ -117,6 +117,9 @@ def run():
     wait_for(lambda: len(rows()) == 2)
     second, = set(rows()) - {first}
     wait_for(lambda: 'idle' in rows()[second])
+    # A stable footer need not repaint after startup. Check before draining it.
+    client.expect_exact('sessions 2', timeout=8)
+    print('PASS footer ignores stale session files')
     drain(client)
     client.send('/name beta\r')
     wait_for(lambda: 'beta' in rows()[second])
@@ -128,8 +131,6 @@ def run():
         assert os.getpriority(os.PRIO_PROCESS, pid) == 19
     print('PASS Alt+N while busy, same workspace, separate Pi processes in pi.slice')
 
-    client.expect_exact('sessions 2', timeout=8)
-    print('PASS footer ignores stale session files')
     client.send('i')
     client.expect_exact('insert')
     client.send('draft-beta')

@@ -76,7 +76,12 @@ subprocess.run([PI, "--no-session", *EXTENSIONS, "--model", "scripted/model", "-
                cwd=tmp, stdin=subprocess.DEVNULL, capture_output=True, timeout=60, env=FAKE_GPU)
 check("R3 no footer work in print mode", not calls.exists(), "nvidia-smi was called")
 
-if subprocess.run(["systemctl", "--user", "cat", "pi.slice"], capture_output=True).returncode != 0:
+# A generic slice.d drop-in makes `systemctl cat` succeed even without a pi.slice unit file.
+unit = subprocess.run(["systemctl", "--user", "show", "pi.slice", "--property=FragmentPath", "--value"],
+                      capture_output=True, text=True)
+if unit.returncode != 0:
+    print(f"SKIP R4 in pi.slice: {unit.stderr.strip() or 'systemd user manager unavailable'}")
+elif not unit.stdout.strip():
     print("SKIP R4 in pi.slice: pi.slice is not installed")
 else:
     text = footer(["systemd-run", "--user", "--scope", "--quiet", "--slice=pi.slice"], ENV)

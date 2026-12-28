@@ -52,9 +52,13 @@ export class CommandLine extends CustomEditor {
 		if (prefix === "/") super.handleInput("\t");
 	}
 
-	// Pi otherwise replaces the typed command with the highlighted item on Enter.
-	// Tab still uses the native completion path, including argument and file menus.
-	protected confirmAutocomplete(): "none" { return "none"; }
+	protected confirmAutocomplete() {
+		// Pi keeps the previous menu visible while suggestions refresh. Only run a
+		// selection computed for this entire command name, never an argument or path.
+		const text = this.getText();
+		if (!/^\/\S*$/.test(text) || this.getCursor().col !== text.length || this["autocompletePrefix"] !== text) return "none";
+		return super.confirmAutocomplete();
+	}
 
 	protected renderBottomBorder(width: number, hiddenLineCount: number) {
 		const border = stripTerminalSequences(super.renderBottomBorder(width, hiddenLineCount));

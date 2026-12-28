@@ -18,16 +18,28 @@ The launcher runs Pi at nice 19. The shpool daemon is separate from the Pi scope
 
 ## Footer
 
-`extensions/resources.ts` uses one lowercase footer line for the [sessions count](live.md), free resources, model, thinking level and context usage, for example `sessions 2 · ram 12.4 gib · cpu 84% · model · off · ctx 24%`. The active editor window carries the mode label (`normal` or `insert`) in its bottom-right corner. The session picker supplies the count; the footer does not count status files. Resources update every 5 seconds and are the first fields dropped when the terminal narrows. In fullscreen, click **sessions N** to switch, or click the model or thinking level to change it.
+`sessions 2 · pi-loadout · diff +42 -18 · model · off · ctx 24%`
 
-- `ram`: available memory, no more than `pi.slice` has left under its cap.
-- `cpu`: idle share of all CPUs.
-- `vram`: free memory of NVIDIA GPUs, shown when `nvidia-smi` runs.
+- Click **sessions N** to [switch sessions](live.md). Click the model or thinking level to change it.
+- Click the workspace name (`/files`) to browse directories and read numbered lines. Browsing leaves Pi's working directory unchanged.
+- Click **diff +N -N** (`/diff`) to read the patch for each file. Green counts additions and red counts deletions. Totals include staged and unstaged changes separately, plus non-ignored untracked files under the workspace.
+- Git totals and free NVIDIA VRAM update every five seconds. VRAM appears only when `nvidia-smi` works and the line has room.
+
+Both pop-ups are read-only. Pi keeps working. Neither viewer adds messages to the transcript or model context.
+
+- Use arrows or `hjkl`, `gg` / `G` and PageUp / PageDown to move. Click or press Enter to open a file, including from a diff. Esc goes back.
+- Press `?` to search filenames recursively or filter lines in the open file or diff. Use ↑/↓ and Enter to jump.
+- Press `v` to start a selection, move, then press `y` to copy. Press `r` to refresh the open view.
+- Binary files show no text. Views are limited to 200,000 lines. Files can be up to 8 MiB. Each Git result and the combined untracked preview can be up to 16 MiB.
+- `…` marks incomplete counts. `–` means Git totals are unavailable.
+
+RPC clients still receive free RAM (limited by `pi.slice`), idle CPU and available VRAM in the `resources` status.
 
 ## Test
 
 ```bash
 python3 test/resources.py
+python3 test/viewer.py
 python3 test/quit.py
 python3 test/reading.py
 ```

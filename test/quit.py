@@ -90,10 +90,8 @@ terminal = pexpect.spawn(
 try:
     terminal.expect_exact("i prompt (insert)")
     terminal.send("/qa")
-    terminal.expect_exact("quit-all")
-    terminal.send("\r")
-    terminal.expect_exact("Unknown command")
-    terminal.send("/quit-all\r")
+    terminal.expect_exact("→ quit-all")
+    terminal.send("\r")  # a fuzzy selection still needs confirmation
     terminal.expect_exact("Quit all Pi sessions")
     terminal.send("\r")  # cancel is selected by default
     terminal.expect_exact("normal")

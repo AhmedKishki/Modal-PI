@@ -5,7 +5,7 @@ The fullscreen editor has two windows, each with its own draft and cursor positi
 - **normal** is the command window. It starts active. It handles transcript navigation, search, Pi slash commands, and `!` shell commands.
 - **insert** is the prompt window. Press `i` from normal to type a prompt for the agent. Enter sends it. Shift+Enter adds a newline; Alt+Enter queues a follow-up. Press `Esc` to return to normal without losing the draft.
 
-Alt+V toggles the two modes. The active window shows its mode (`normal` or `insert`) in the bottom-right corner of its border. The footer shows only session and resource status.
+Alt+V toggles the two modes. The active window shows its mode (`normal` or `insert`) in the bottom-right corner of its border. Click the workspace name or diff totals in the [footer](resources.md#footer) to inspect files or changes.
 
 ## Normal commands
 
@@ -13,7 +13,7 @@ A fresh session shows the mode keys in the empty command window until the first 
 
 - `/` or `!` starts a fresh command. One Esc closes suggestions and returns to navigation, keeping the draft. Press `/` or `!` then ↑ to recall it. ↑/↓ browse command history when the menu is closed.
 - Typing `/` shows Pi's suggestions. **local** means a Pi control or extension command; **agent** means a prompt template or skill. `/attach` suggests session names and `/workspace` suggests directories.
-- Use ↑/↓ to select a suggestion and Tab to complete it. **Enter runs the text in the window**, never the highlighted alternative. For example, `/mod` then Tab completes `/model`; Enter opens the picker.
+- Use ↑/↓ to choose a command. **Enter runs the highlighted command**; Tab completes it without running it. For example, type `/mod` and press Enter with `model` highlighted to open the model picker. With no matching command, an unknown name shows an error. For arguments and paths, use Tab to complete before pressing Enter.
 
 | Input | Action |
 |---|---|
@@ -24,6 +24,8 @@ A fresh session shows the mode keys in the empty command window until the first 
 | `/live-new` / `/next` / `/prev` | Start a live session / switch forward / switch back |
 | `/quit` | Quit the current Pi |
 | `/workspace [path]` | Show or move the workspace |
+| `/files` | Browse workspace files without changing directories |
+| `/diff` | Read staged, unstaged and untracked changes |
 | `!git status` | Run Bash in the workspace. Pi displays output without adding it to model context. |
 
 Unknown commands stay local and never become prompts. Slash commands that control Pi are usable only in normal mode; insert mode sends slash text literally to the agent. Each `!` runs a separate shell command, not a persistent terminal.
