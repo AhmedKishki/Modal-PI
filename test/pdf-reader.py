@@ -7,6 +7,7 @@ when installed. The checks read the tool result from the session file.
 Run from the repository root: python3 test/pdf-reader.py
 """
 
+import base64
 import json
 import os
 import shutil
@@ -49,7 +50,12 @@ for n in range(first, last + 1):
         print("opera\\x05on")
     print("\\f", end="")
 """)
-for command in ("pdfinfo", "pdftotext"):
+# The stand-in writes its own arguments where pdftoppm writes the picture.
+(fake_bin / "pdftoppm").write_text("""#!/usr/bin/env python3
+import sys
+open(sys.argv[-1] + ".png", "w").write(" ".join(sys.argv[1:-2]))
+""")
+for command in ("pdfinfo", "pdftotext", "pdftoppm"):
     (fake_bin / command).chmod(0o755)
 # PATH with the stand-ins, and PATH with only node: /bin and /usr/bin hold real Poppler.
 WITH_STAND_IN = os.pathsep.join([str(fake_bin), os.environ["PATH"]])
@@ -59,12 +65,14 @@ only_node.mkdir()
 (only_node / "node").symlink_to(shutil.which("node"))
 WITHOUT = str(only_node)
 runs = 0
+images = []
 
 
 def call(arguments: dict, path: str) -> tuple[Path, str, bool]:
     """Let the scripted model call pdf_reader once; return the session folder, the result's text and its error flag."""
-    global runs
+    global runs, images
     runs += 1
+    images = []
     folder = tmp / f"run{runs}"
     folder.mkdir()
     subprocess.run(
@@ -80,6 +88,7 @@ def call(arguments: dict, path: str) -> tuple[Path, str, bool]:
         for e in entries:
             if e["type"] == "message" and e["message"]["role"] == "toolResult":
                 message = e["message"]
+                images = [part for part in message["content"] if part["type"] == "image"]
                 return folder, "".join(part.get("text", "") for part in message["content"]), message["isError"]
     return folder, "", False
 
@@ -137,6 +146,14 @@ for pages, expected in [("0", "positive"), ("1-0", "ascending"),
 _, text, error = call({"book": "ligature.pdf", "pages": "1"}, WITH_STAND_IN)
 check("R11 a control character becomes the missing-glyph mark", not error and "opera\ufffdon" in text and "\x05" not in text, text)
 
+_, text, error = call({"book": "book.pdf", "pages": "7", "image": True}, WITH_STAND_IN)
+check("R12 image returns one page as a PNG from pdftoppm", not error and "--- page 7 as an image ---" in text
+      and [image["mimeType"] for image in images] == ["image/png"]
+      and base64.b64decode(images[0]["data"]) == b"-png -scale-to 1600 -f 7 -l 7 -singlefile", text)
+
+_, text, error = call({"book": "book.pdf", "pages": "7-8", "image": True}, WITH_STAND_IN)
+check("R13 image rejects a range", error and "image needs a single page" in text, text)
+
 if shutil.which("pdftotext") and shutil.which("pdfinfo"):
     pdf = tmp / "sample.pdf"
     pdf.write_bytes(sample_pdf())
@@ -144,8 +161,11 @@ if shutil.which("pdftotext") and shutil.which("pdfinfo"):
     check("R9 real PDF rejects 1-3", error and "PDF has 2 pages" in text and "Fixture page" not in text, text)
     _, text, error = call({"book": str(pdf), "pages": "2"}, os.environ["PATH"])
     check("R10 real PDF reads exactly page 2", not error and text == "PDF pages: 2\n\n--- page 2 ---\nFixture page two.", text)
+    _, text, error = call({"book": str(pdf), "pages": "2", "image": True}, os.environ["PATH"])
+    check("R14 real PDF page comes back as a PNG", not error and len(images) == 1
+          and base64.b64decode(images[0]["data"]).startswith(b"\x89PNG\r\n\x1a\n"), text)
 else:
-    print("SKIP R9–R10: pdfinfo and pdftotext are needed for the real PDF checks")
+    print("SKIP R9, R10 and R14: Poppler is needed for the real PDF checks")
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)
