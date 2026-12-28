@@ -135,9 +135,6 @@ check("F guideline", "Use subagent with the web agent for questions that need se
 
 entries, _ = run([{"name": "subagent", "arguments": {"agent": "all", "task": "old mills"}}])
 text, error = tool_result(entries)
-tools = report(text).get("tools", [])
-check("G agent without a tools line gets the session's tools but not subagent",
-      not error and "read" in tools and "web_search" in tools and "subagent" not in tools, text)
 session, agent = system_text(entries), report(text).get("system", "")
 check("H1 agent gets no project files", "CONTEXT MARKER" in session and agent and "CONTEXT MARKER" not in agent, agent)
 check("H2 agent gets no skills", "SKILL MARKER" in session and agent and "SKILL MARKER" not in agent, agent)

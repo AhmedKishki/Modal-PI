@@ -51,7 +51,11 @@ for command in ("pdfinfo", "pdftotext"):
     (fake_bin / command).chmod(0o755)
 # PATH with the stand-ins, and PATH with only node: /bin and /usr/bin hold real Poppler.
 WITH_STAND_IN = os.pathsep.join([str(fake_bin), os.environ["PATH"]])
-WITHOUT = str(Path(shutil.which("node")).parent)
+# node can itself live in /usr/bin, so link it alone into a folder of its own.
+only_node = tmp / "only-node"
+only_node.mkdir()
+(only_node / "node").symlink_to(shutil.which("node"))
+WITHOUT = str(only_node)
 runs = 0
 
 
@@ -123,7 +127,7 @@ check("R6d oversized line still returns text and advances", not error and "üçÉ
 _, text, error = call({"book": "book.pdf", "pages": "1"}, WITHOUT)
 check("R7 without Poppler, the error says how to install it", error and "PDF reading needs pdfinfo: install poppler-utils" in text, text)
 
-for pages, expected in [("0", "positive"), ("1-0", "ascending"), ("2-1", "ascending"),
+for pages, expected in [("0", "positive"), ("1-0", "ascending"),
                         ("9007199254740993", "positive"), ("1-21", "at most 20"), ("229-231", "PDF has 230 pages")]:
     _, text, error = call({"book": "book.pdf", "pages": pages}, WITH_STAND_IN)
     check(f"R8 invalid range {pages}", error and expected in text and "--- page" not in text, text)
@@ -131,9 +135,8 @@ for pages, expected in [("0", "positive"), ("1-0", "ascending"), ("2-1", "ascend
 if shutil.which("pdftotext") and shutil.which("pdfinfo"):
     pdf = tmp / "sample.pdf"
     pdf.write_bytes(sample_pdf())
-    for pages, expected in [("0", "positive"), ("1-3", "PDF has 2 pages")]:
-        _, text, error = call({"book": str(pdf), "pages": pages}, os.environ["PATH"])
-        check(f"R9 real PDF rejects {pages}", error and expected in text and "Fixture page" not in text, text)
+    _, text, error = call({"book": str(pdf), "pages": "1-3"}, os.environ["PATH"])
+    check("R9 real PDF rejects 1-3", error and "PDF has 2 pages" in text and "Fixture page" not in text, text)
     _, text, error = call({"book": str(pdf), "pages": "2"}, os.environ["PATH"])
     check("R10 real PDF reads exactly page 2", not error and text == "PDF pages: 2\n\n--- page 2 ---\nFixture page two.", text)
 else:

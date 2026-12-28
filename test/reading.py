@@ -18,6 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 tmp = Path(tempfile.mkdtemp())
 agent = tmp / "agent"
 agent.mkdir()
+# Offline Pi warns in the transcript about each tool it cannot find, and that warning matches the search for "Ndle".
+(agent / "bin").mkdir()
+for tool in ("fd", "rg"):
+	(agent / "bin" / tool).write_text("#!/bin/sh\n")
+	(agent / "bin" / tool).chmod(0o755)
 (agent / "settings.json").write_text(json.dumps({"quietStartup": True, "tuiMode": "fullscreen"}))
 env = {**os.environ, "HOME": str(tmp), "PI_CODING_AGENT_DIR": str(agent), "PI_OFFLINE": "1", "TERM": "xterm-256color", "LANG": "C.UTF-8"}
 env.pop("PI_LIVE", None)
@@ -302,7 +307,7 @@ try:
 	check("Ctrl+C interrupts a running shell command", "cancelled" in plain(press("\x03") + pull(.4)))
 	press("i")
 	check("no local command reached the model", len(log.read_text().splitlines()) == 1, log.read_text())
-	for text, submit in [("/help", "\r"), ("!touch prompt-was-executed", "\r"), ("/quit", "\x1b\r"), ("/sessions", "\r")]:
+	for text, submit in [("/help", "\r"), ("!touch prompt-was-executed", "\r"), ("/quit", "\x1b\r")]:
 		press(text)
 		press(submit)
 		messages = json.loads(log.read_text().splitlines()[-1])

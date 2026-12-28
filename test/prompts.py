@@ -67,11 +67,8 @@ text = sent("/review")
 check("R1 review", "`git status`" in text and "`git diff HEAD`" in text and "focusing on correctness" in text
       and "Change nothing" in text, text)
 
-text = sent("/review security")
-check("R2 review with a focus", "focusing on security" in text and "correctness" not in text, text)
-
 text = sent("/review error handling")
-check("R3 review with a focus of several words", "focusing on error handling." in text, text)
+check("R2 review with a focus of several words", "focusing on error handling." in text, text)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

@@ -104,21 +104,19 @@ check('/contract shows the bundled file', f'Contract: {bundle} (loaded on the ne
 upgraded = (tmp / '.bashrc').read_text()
 check('I9 upgrade old pi hook without disturbing user settings', upgraded.count('live/pi.bash') == 1
       and 'pi()' not in upgraded and 'export KEEP=1' in upgraded, upgraded)
+# The stand-in prints its arguments and then its control group, so each check sees both.
 (fake_bin / 'pi').unlink()
-(fake_bin / 'pi').write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+(fake_bin / 'pi').write_text('#!/bin/sh\nprintf "%s\\n" "$@"\ncat /proc/self/cgroup\n')
 (fake_bin / 'pi').chmod(0o755)
-for i, (command, expected) in enumerate([('pi --model "two words"', '--model\ntwo words'), ('pi', ''), ('command pi --version', '--version')], 10):
+own = Path('/proc/self/cgroup').read_text()
+for i, (command, expected, moved) in enumerate([('pi --model "two words"', '--model\ntwo words\n', True), ('pi', '\n', True),
+                                                ('command pi --version', '--version\n', False)], 10):
     result = subprocess.run(['bash', '--noprofile', '--norc', '-c', 'source ~/.bashrc; ' + command],
                             cwd=tmp, env=env, capture_output=True, text=True, timeout=10)
-    check(f'I{i} pass through {command}', result.returncode == 0 and result.stdout.strip() == expected, result)
-
-# The stand-in prints its control group, so the checks see where the pi function ran it.
-(fake_bin / 'pi').write_text('#!/bin/sh\ncat /proc/self/cgroup\n')
-for i, (command, inside) in enumerate([('pi -p hello', True), ('echo hello | pi', True), ('command pi -p hello', False)], 13):
-    result = subprocess.run(['bash', '--noprofile', '--norc', '-c', 'source ~/.bashrc; ' + command],
-                            cwd=tmp, env=env, capture_output=True, text=True, timeout=10)
-    where = 'in' if inside else 'outside'
-    check(f'I{i} {command} runs {where} pi.slice', result.returncode == 0 and ('/pi.slice/' in result.stdout) == inside, result)
+    group = result.stdout[len(expected):]
+    where = 'in a new pi.slice scope' if moved else 'in the caller\'s control group'
+    check(f'I{i} {command} passes its arguments and runs {where}', result.returncode == 0 and result.stdout.startswith(expected)
+          and (('/pi.slice/' in group and group != own) if moved else group == own), result)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)
