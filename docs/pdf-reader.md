@@ -7,7 +7,7 @@ pdftotext -layout -f <first> -l <last> <book> -
 ```
 
 - Pass `book` and `pages`: a single page or range like `221` or `221-223`. Page numbers are 1-based file positions, not printed labels. Invalid or out-of-bounds ranges are rejected; request at most 20 pages at a time.
-- `-layout` keeps the spacing of the extracted text. It is useful for formulas and tables but is not a visual rendering. Pages without extractable text are marked; scans are not OCR'd.
+- `-layout` keeps the spacing of the extracted text. It is useful for formulas and tables but is not a visual rendering. Pages without extractable text are marked; scans are not OCR'd. `�` marks a glyph that the PDF maps to a control character instead of text.
 - The result gives the PDF's page count and marks each page with `--- page N ---`. Output beyond 2,000 lines or 50 KiB is cut. To read on, call again with the same `book` and `pages` and the reported `offset`.
 - Requires `pdfinfo` and `pdftotext` from `poppler-utils`. For HTTP(S) PDFs, use [`web_fetch`](web.md#web_fetch).
 

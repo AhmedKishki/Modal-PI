@@ -37,7 +37,8 @@ export async function readPdfText(pi: ExtensionAPI, file: string, range: string,
 
 	const stdout = await poppler(pi, "pdftotext", ["-layout", "-f", `${first}`, "-l", `${last}`, file, "-"], options);
 	// Poppler emits a form feed after every page, including pages without a text layer.
-	const pages = stdout.split("\f");
+	// A glyph that the PDF does not map to text can arrive as a control character. Show it as a missing glyph.
+	const pages = stdout.replace(/[\x00-\x08\x0B\x0E-\x1F\x7F-\x9F]/g, "\uFFFD").split("\f");
 	if (pages.pop() !== "" || pages.length !== last - first + 1) throw new Error("pdftotext returned an unexpected number of pages");
 	const blocks = pages.map((page, i) => `--- page ${first + i} ---\n${page.trimEnd() || "[No extractable text on this page.]"}`);
 	const body = blocks.join("\n\n");

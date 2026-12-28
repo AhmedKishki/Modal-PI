@@ -45,6 +45,8 @@ for n in range(first, last + 1):
             print(i)
     if book == "long-line.pdf":
         print("🍃" * 14000)
+    if book == "ligature.pdf":
+        print("opera\\x05on")
     print("\\f", end="")
 """)
 for command in ("pdfinfo", "pdftotext"):
@@ -131,6 +133,9 @@ for pages, expected in [("0", "positive"), ("1-0", "ascending"),
                         ("9007199254740993", "positive"), ("1-21", "at most 20"), ("229-231", "PDF has 230 pages")]:
     _, text, error = call({"book": "book.pdf", "pages": pages}, WITH_STAND_IN)
     check(f"R8 invalid range {pages}", error and expected in text and "--- page" not in text, text)
+
+_, text, error = call({"book": "ligature.pdf", "pages": "1"}, WITH_STAND_IN)
+check("R11 a control character becomes the missing-glyph mark", not error and "opera\ufffdon" in text and "\x05" not in text, text)
 
 if shutil.which("pdftotext") and shutil.which("pdfinfo"):
     pdf = tmp / "sample.pdf"

@@ -20,7 +20,7 @@ export default function (pi: ExtensionAPI) {
 		label: "PDF reader",
 		description:
 			"Read pages of a PDF as text laid out as on the page, so formulas keep their shape: a sum's limits stand above and below it, a fraction's numerator over its denominator. " +
-			`Pages are counted in the file from 1. Output past ${PDF_TEXT_LIMIT} is cut with an offset to continue.`,
+			`Pages are counted in the file from 1. Output past ${PDF_TEXT_LIMIT} is cut with an offset to continue. \uFFFD marks a glyph that the PDF does not map to text.`,
 		promptSnippet: "Read pages of a local PDF",
 		parameters: Type.Object({
 			book: Type.String({ description: "Path of the PDF", minLength: 1 }),
