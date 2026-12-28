@@ -65,6 +65,5 @@ The session picker (Alt+S or click **sessions N**) uses Pi's `fuzzyFilter`. Type
 
 ```bash
 python3 test/reading.py
-python3 test/help.py
 python3 test/live.py
 ```
