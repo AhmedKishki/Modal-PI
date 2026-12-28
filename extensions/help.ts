@@ -52,7 +52,7 @@ const HELP = [
 
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("help", {
-		description: "Show a concise manual of pi-loadout features",
+		description: "Show the keys and commands",
 		handler: async (_args, ctx) => {
 			if (ctx.mode !== "tui") {
 				ctx.ui.notify(HELP.join("\n"), "info");

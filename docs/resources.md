@@ -2,7 +2,7 @@
 
 ## Caps
 
-The [live session launcher](live.md) puts each Pi in `pi.slice` along with everything it runs. The installed `systemd/pi.slice` unit sets these caps:
+The [live session launcher](live.md) puts each Pi in `pi.slice` along with everything that Pi starts. The installed `systemd/pi.slice` unit sets these caps:
 
 - `CPUWeight=idle`: pi gets CPU time only when nothing else wants it.
 - `MemoryHigh=40%`: above 40% of RAM, the kernel slows pi down and reclaims its memory.
@@ -12,7 +12,7 @@ The [live session launcher](live.md) puts each Pi in `pi.slice` along with every
 
 The launcher runs Pi at nice 19. The shpool daemon is separate from the Pi scopes.
 
-`/quit-all` (`extensions/quit.ts`) quits every pi session in the slice and everything they run. The TUI asks for confirmation with **cancel** selected. Noninteractive use is unchanged.
+`/quit-all` (`extensions/quit.ts`) quits every pi session in the slice and everything they run. The TUI asks for confirmation with **cancel** selected. Outside the TUI, `/quit-all` stops the slice without asking.
 
 `systemd/llama.service` runs the llama.cpp router (`llama serve`, port 9931) in the slice from login on, so `/quit-all` stops it too. `systemctl --user start llama.service` starts it again.
 
@@ -22,18 +22,18 @@ The launcher runs Pi at nice 19. The shpool daemon is separate from the Pi scope
 
 - Click **sessions N** to [switch sessions](live.md). Click the model or thinking level to change it.
 - Click the workspace name (`/files`) to browse directories and read numbered lines. Browsing leaves Pi's working directory unchanged.
-- Click **diff +N -N** (`/diff`) to read the patch for each file. Green counts additions and red counts deletions. Totals include staged and unstaged changes separately, plus non-ignored untracked files under the workspace.
+- Click **diff +N -N** (`/diff`) to read the patch for each file. Green counts additions and red counts deletions. The totals add staged changes, unstaged changes and untracked files under the workspace that Git does not ignore.
 - Git totals and free NVIDIA VRAM update every five seconds. VRAM appears only when `nvidia-smi` works and the line has room.
 
-Both pop-ups are read-only. Pi keeps working. Neither viewer adds messages to the transcript or model context.
+Both viewers are read-only. Pi keeps working. Neither viewer adds messages to the transcript or model context.
 
 - Use arrows or `hjkl`, `gg` / `G` and PageUp / PageDown to move. Click or press Enter to open a file, including from a diff. Esc goes back.
 - Press `?` to search filenames recursively or filter lines in the open file or diff. Use ↑/↓ and Enter to jump.
-- Press `v` to start a selection, move, then press `y` to copy. Press `r` to refresh the open view.
-- Binary files show no text. Views are limited to 200,000 lines. Files can be up to 8 MiB. Each Git result and the combined untracked preview can be up to 16 MiB.
+- Press `v` to start a selection, move, then press `y` to copy. Press `r` to refresh the viewer.
+- Binary files show no text. A viewer shows at most 200,000 lines. Files can be up to 8 MiB. Each Git result and the combined untracked preview can be up to 16 MiB.
 - `…` marks incomplete counts. `–` means Git totals are unavailable.
 
-RPC clients still receive free RAM (limited by `pi.slice`), idle CPU and available VRAM in the `resources` status.
+RPC clients receive free RAM (limited by `pi.slice`), idle CPU and available VRAM in the `resources` status.
 
 ## Test
 

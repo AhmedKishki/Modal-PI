@@ -11,9 +11,9 @@ Alt+V toggles the two modes. The active window shows its mode (`normal` or `inse
 
 A fresh session shows the mode keys in the empty command window until the first keypress. Use `/help` for the full list.
 
-- `/` or `!` starts a fresh command. One Esc closes suggestions and returns to navigation, keeping the draft. Press `/` or `!` then ↑ to recall it. ↑/↓ browse command history when the menu is closed.
+- `/` or `!` starts a fresh command. One Esc closes suggestions and returns to navigation, keeping the draft. To get the unfinished command back, press `/` or `!` and then ↑. ↑/↓ browse command history when the menu is closed.
 - Typing `/` shows Pi's suggestions. **local** means a Pi control or extension command; **agent** means a prompt template or skill. `/attach` suggests session names and `/workspace` suggests directories.
-- Use ↑/↓ to choose a command. **Enter runs the highlighted command**; Tab completes it without running it. For example, type `/mod` and press Enter with `model` highlighted to open the model picker. With no matching command, an unknown name shows an error. For arguments and paths, use Tab to complete before pressing Enter.
+- Use ↑/↓ to choose a command. **Enter runs the highlighted command**; Tab completes it without running it. For example, type `/mod` and press Enter with `model` highlighted to open the model picker. An unknown command gives an error. For arguments and paths, use Tab to complete before pressing Enter.
 
 | Input | Action |
 |---|---|
@@ -46,18 +46,18 @@ Unknown commands stay local and never become prompts. Slash commands that contro
 | y | Copy through Pi's clipboard and stay in normal mode |
 | Esc | Clear selection and search highlights |
 
-The cursor remembers its column across short lines and follows output only on the last line. Move up one line to keep your place. Selection pauses following, too. Press `G` with no selection to catch up.
+The cursor keeps its column when it passes shorter lines. While the cursor is on the last line, the view follows new output. Move up one line to keep your place. Selection pauses following, too. Press `G` with no selection to catch up.
 
 ### Copy into a prompt
 
 1. `Shift+Arrows` or `v` then arrows: highlight text.
 2. `y`: copy.
 3. `i`: enter insert mode.
-4. `Ctrl+Shift+V`: paste (Ptyxis).
+4. `Ctrl+Shift+V`: paste in the Ptyxis terminal.
 
 ## Search
 
-Press `?` or Alt+/ in normal mode. Search ignores case and matches one rendered line at a time. For example, `ndle` matches `needle`. Literal matches come first. Use ↑/↓ to preview, Enter to jump, Esc to cancel, and `n` / `N` to cycle after jumping.
+Press `?` or Alt+/ in normal mode. Search is fuzzy and ignores case: `ndle` matches `needle`. Search matches one rendered line at a time. Literal matches come first. Use ↑/↓ to preview, Enter to jump, Esc to cancel, and `n` / `N` to cycle after jumping.
 
 The session picker (Alt+S or click **sessions N**) uses Pi's `fuzzyFilter`. Type to filter, Backspace to edit, Enter to select and Tab to switch between **sessions** and **history**. Ctrl+R renames a saved session.
 

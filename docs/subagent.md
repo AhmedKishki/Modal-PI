@@ -5,7 +5,7 @@
 Press **Ctrl+O** to expand a running subagent and see its calls, results and replies. The activity view keeps recent excerpts in the current terminal; the parent model and saved result still get only the final answer.
 
 - The agent gets no project files (`AGENTS.md`, `CLAUDE.md`) and no skills.
-- Tools: the agent's tools that are on in the session, never `subagent`.
+- Tools: the tools named in the agent's file, if the session has them on. Never `subagent`.
 - Model: the agent's `model`, otherwise the session's model at the session's thinking level.
 - Calls are numbered in turn, `web #1`, `worker #2`, …, and the answer starts with the number.
 - Calls run one at a time. Esc stops the running agent.
