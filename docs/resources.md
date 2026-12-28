@@ -10,7 +10,7 @@ The [live session launcher](live.md) puts each Pi in `pi.slice` along with every
 - `MemorySwapMax=0`: the slice does not swap.
 - `TasksMax=5%`: at most 5% of the system's task limit.
 
-The launcher runs Pi at nice 19. The shpool daemon is separate from the Pi scopes.
+The launcher runs Pi at nice 19. `pi` with arguments or pipes also runs in `pi.slice` at nice 19. `command pi` runs outside the slice, without these caps. The shpool daemon is separate from the Pi scopes.
 
 `/quit-all` (`extensions/quit.ts`) quits every pi session in the slice and everything they run. The TUI asks for confirmation with **cancel** selected. Outside the TUI, `/quit-all` stops the slice without asking.
 

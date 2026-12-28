@@ -23,7 +23,7 @@ For keyboard scrolling and search in the transcript, see [navigation](navigation
 
 ## Setup
 
-`install.sh` sources `live/pi.bash` from `~/.bashrc`. Open a new Bash terminal or run `source ~/.bashrc`. When idle, use `/reload` in normal mode. Only bare interactive `pi` uses the launcher. Arguments, pipes and `command pi` go to the normal Pi executable.
+`install.sh` sources `live/pi.bash` from `~/.bashrc`. Open a new Bash terminal or run `source ~/.bashrc`. When idle, use `/reload` in normal mode. Only bare interactive `pi` uses the launcher. `pi` with arguments or pipes runs the normal Pi executable in [pi.slice](resources.md) at nice 19. `command pi` runs the normal Pi executable outside the slice.
 
 The launcher `pi-live` needs Linux with user systemd, Python 3 with curses and shpool 0.11.8 (on `PATH` or in `~/.cargo/bin`). It starts its own shpool daemon with `live/shpool.toml`. That file sets `vterm` as shpool's session restore engine. The socket and picker state live under `$XDG_RUNTIME_DIR/pi-loadout`. Normal `shpool list` uses another socket. Sessions survive terminal disconnection, not reboot or daemon failure.
 

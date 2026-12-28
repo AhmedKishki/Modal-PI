@@ -112,5 +112,13 @@ for i, (command, expected) in enumerate([('pi --model "two words"', '--model\ntw
                             cwd=tmp, env=env, capture_output=True, text=True, timeout=10)
     check(f'I{i} pass through {command}', result.returncode == 0 and result.stdout.strip() == expected, result)
 
+# The stand-in prints its control group, so the checks see where the pi function ran it.
+(fake_bin / 'pi').write_text('#!/bin/sh\ncat /proc/self/cgroup\n')
+for i, (command, inside) in enumerate([('pi -p hello', True), ('echo hello | pi', True), ('command pi -p hello', False)], 13):
+    result = subprocess.run(['bash', '--noprofile', '--norc', '-c', 'source ~/.bashrc; ' + command],
+                            cwd=tmp, env=env, capture_output=True, text=True, timeout=10)
+    where = 'in' if inside else 'outside'
+    check(f'I{i} {command} runs {where} pi.slice', result.returncode == 0 and ('/pi.slice/' in result.stdout) == inside, result)
+
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)
