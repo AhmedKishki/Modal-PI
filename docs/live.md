@@ -19,6 +19,8 @@ The picker opens on the current session. Click a session or use ↑/↓ and Ente
 
 **Tab** opens saved **history**. Enter resumes a saved conversation when idle; Ctrl+R renames it. Use **sessions** for a conversation that's already open. Switching live sessions preserves running tools and drafts. **history** and `/resume` replace the conversation instead. `/live-new` creates a separate live session, unlike Pi's built-in `/new`. Sessions in the same directory share files, so avoid simultaneous edits to the same file.
 
+Pi rings the terminal bell when a run settles or an extension dialog needs input. In foot, `urgent=yes` under `[bell]` marks the window as urgent. A detached session has no terminal to ring.
+
 For keyboard scrolling and search in the transcript, see [navigation](navigation.md). Run `/help` for the keys and commands.
 
 ## Setup

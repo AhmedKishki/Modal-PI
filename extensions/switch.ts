@@ -60,6 +60,11 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("session_shutdown", () => clearInterval(timer));
 
+	// Ring the terminal bell when Pi needs the user. Viewers and pickers are "custom" and opened by the user.
+	const ring = (ctx: ExtensionContext) => { if (ctx.mode === "tui") process.stdout.write("\x07"); };
+	pi.on("agent_settled", (_, ctx) => ring(ctx));
+	pi.on("ui_prompt_start", (event, ctx) => { if (event.kind !== "custom") ring(ctx); });
+
 	async function run(ctx: ExtensionContext, choose: () => Promise<string | undefined>) {
 		if (ctx.mode !== "tui" || busy) return;
 		busy = true;
