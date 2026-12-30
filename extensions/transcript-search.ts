@@ -73,21 +73,17 @@ export class TranscriptSearch extends Input {
 
 	preview(width: number) {
 		this.refresh();
-		const inner = Math.max(1, width - 4);
-		const frame = (s: string) => `│ ${truncateToWidth(s, inner, "…", true)} │`;
-		const rule = "─".repeat(Math.max(0, width - 2));
 		const count = this.hits.length ? `${this.index + 1}/${this.hits.length} matches` : this.getValue() ? "no matches" : "type to search the transcript";
 		const size = this.page();
 		const start = Math.max(0, Math.min(this.index - Math.floor(size / 2), this.hits.length - size));
 		const rows = this.hits.slice(start, start + size).map((hit, i) => {
 			const selected = start + i === this.index;
 			const label = `${selected ? "›" : " "} ${hit.row + 1}  `;
-			const line = frame(label + snippet(hit, Math.max(1, inner - label.length)));
+			const line = truncateToWidth(label + snippet(hit, Math.max(1, width - label.length)), width, "…", true);
 			return selected ? `\x1b[7m${line}\x1b[27m` : line;
 		});
-		while (rows.length < size) rows.push(frame(""));
-		return [`┌${rule}┐`, frame(super.render(inner)[0] ?? ""), frame(count), ...rows,
-			frame("↑↓ choose · enter jump · esc cancel"), `└${rule}┘`];
+		while (rows.length < size) rows.push("");
+		return [super.render(width)[0] ?? "", count, ...rows, "↑↓ choose · enter jump · esc cancel"];
 	}
 
 	handleInput(data: string) {

@@ -171,7 +171,7 @@ def run():
         wait_for(lambda: attached(name))
     print('PASS Alt+J/K wrap, Alt+H toggles, unsent draft survives')
 
-    for y, name, marker in [(5, first, 'running'), (6, second, 'draft-beta')]:
+    for y, name, marker in [(6, first, 'running'), (7, second, 'draft-beta')]:
         drain(client)
         click(client, 4, 32)  # Footer sessions, starting at the left edge.
         client.expect_exact('sessions 2  history')

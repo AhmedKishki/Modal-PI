@@ -5,6 +5,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { CommandLine, commandCompletions, runCommand } from "./command-line.ts";
 import { PromptEditor } from "./prompt-editor.ts";
+import { framed } from "./frame.ts";
 import { plain, TranscriptSearch } from "./transcript-search.ts";
 import { cellAt, findChar, wordMotion, yankRange, type Find } from "./transcript-motions.ts";
 
@@ -381,7 +382,7 @@ class ModalEditor extends PromptEditor {
 			this.closeInput();
 			this.jump(0);
 		};
-		this.popup = this.screen.showOverlay({ invalidate() {}, render: width => search.preview(width) },
+		this.popup = this.screen.showOverlay(framed({ invalidate() {}, render: (width: number) => search.preview(width) }, this.ui.theme),
 			{ nonCapturing: true, anchor: "center", width: "76%", minWidth: 40, margin: 1 });
 	}
 

@@ -1,6 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { getAgentDir, SessionManager, type ExtensionAPI, type ExtensionCommandContext, type SessionInfo } from "@earendil-works/pi-coding-agent";
 import { decodePrintableKey, fuzzyFilter, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { framed } from "./frame.ts";
 
 type Choice = { label: string; search: string; target?: string; saved?: SessionInfo };
 
@@ -37,7 +38,7 @@ export async function pickSession(pi: ExtensionAPI, ctx: ExtensionCommandContext
 		let index = currentIndex;
 		let start = 0;
 		let visible = 0;
-		const page = () => Math.max(1, Math.min(18, tui.terminal.rows - 6));
+		const page = () => Math.max(1, Math.min(18, tui.terminal.rows - 7));
 		const header = () => `sessions ${live.length}  history ${saved?.length ?? "…"}  close`;
 		let list = sessions;
 		const move = (step: number) => { index = Math.max(0, Math.min(list.length - 1, index + step)); };
@@ -70,7 +71,7 @@ export async function pickSession(pi: ExtensionAPI, ctx: ExtensionCommandContext
 			filter(query + printable);
 			return true;
 		}
-		return {
+		return framed({
 			invalidate() {},
 			render(width) {
 				const size = page();
@@ -118,8 +119,8 @@ export async function pickSession(pi: ExtensionAPI, ctx: ExtensionCommandContext
 				}
 				return { handled: true };
 			},
-		};
-	}, { overlay: true, overlayOptions: { anchor: "top-right", width: 58, margin: 1 }, blocked: { kind: "question", message: "pick a session" } });
+		}, theme);
+	}, { overlay: true, overlayOptions: { anchor: "top-right", width: 62, margin: 1 }, blocked: { kind: "question", message: "pick a session" } });
 
 	const session = choice?.saved;
 	if (!session) return choice?.target;

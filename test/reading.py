@@ -90,6 +90,12 @@ def check(name, condition, detail=""):
 	results.append(condition)
 
 
+def boxed(text):
+	"""True when both edges of a popup's box are drawn in one theme colour, not the terminal's default."""
+	edges = [re.search(r"(\x1b\[38;[\d;]+m)" + edge, text) for edge in ("┌─+┐", "└─+┘")]
+	return all(edges) and edges[0][1] == edges[1][1]
+
+
 def plain(text):
 	return re.sub(r"\x1b\[[\d;]*m|\x1b\]8;;\x07", "", text)
 
@@ -130,6 +136,7 @@ try:
 	for via, keys in [("Alt+S", "\x1bs"), ("click", "\x1b[<0;5;32M\x1b[<0;5;32m")]:
 		picker = press(keys)
 		check(f"{via}: standalone sessions 1 lists just this Pi", "sessions 1  history" in picker and "▶ current" in picker and "+ new session" not in picker and "detach" not in picker, picker)
+		check(f"{via}: the session picker has a border", boxed(picker), picker)
 		if via == "Alt+S":
 			history = press("\t")
 			check("standalone history is still accessible", "no saved sessions" in history, history)
@@ -237,6 +244,7 @@ try:
 	check("P10a PageUp and PageDown move the viewport", 95 in lines_in(press("\x1b[5~")) and 120 in lines_in(press("\x1b[6~")))
 	search = press("?Ndle")
 	check("P11 fuzzy popup has count, previews and its own cursor", "search: Ndle" in plain(search) and "1/2 matches" in search and {11, 95} <= lines_in(search) and 0 < cursor(search)[0] < last, search)
+	check("the search popup has a border", boxed(search), search)
 	chosen = press(down)
 	check("P11a choose a result without jumping", "2/2 matches" in chosen and 86 not in lines_in(chosen) and "1/2 matches" in press(up))
 	check("PageDown in search selects a result without moving the viewport", "2/2 matches" in press("\x1b[6~"))
@@ -274,7 +282,9 @@ try:
 	pinned = cursor(press(up))
 	paused = press(append)
 	check("one line up pins both cursor and viewport", "incoming 2" not in plain(paused) and cursor(paused) == pinned, paused)
-	check("/files opens over the paused transcript", f"files · {tmp.name}" in plain(press("/files\r")))
+	files = press("/files\r")
+	check("/files opens over the paused transcript", f"files · {tmp.name}" in plain(files))
+	check("the viewer has a border", boxed(files), files)
 	closed = press("\x1b")
 	check("closing the viewer keeps the transcript pinned", cursor(closed) == pinned and "incoming 2" not in plain(closed), closed)
 	check("G reveals skipped output", "incoming 2" in plain(press("G")))
@@ -294,7 +304,11 @@ try:
 	# The title and the sessions section can arrive in different terminal reads.
 	help_open = wait_for(r"pi-loadout help[\s\S]*?/detach", 4)
 	check("P20 /help opens the concise manual", bool(help_open) and "/detach" in help_open and "alt+v" in help_open, help_open)
-	check("PageDown reveals the last help entry", "footer: sessions N" in plain(press("\x1b[6~")))
+	help_end = press("\x1b[6~")
+	check("PageDown reveals the last help entry", "footer: sessions N" in plain(help_end))
+	press("\x1b")
+	help_box = press("/help\r")
+	check("/help has a border", boxed(help_box), help_box)
 	press("\x1b")
 	check("P21 Esc closes help and returns to normal", "/name" in plain(press("/name")))
 	press(" MixedCase\r")

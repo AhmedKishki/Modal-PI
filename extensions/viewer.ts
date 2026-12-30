@@ -3,6 +3,7 @@ import { basename, join } from "node:path";
 import { copyToClipboard, type ExtensionAPI, type ExtensionContext, type ThemeColor } from "@earendil-works/pi-coding-agent";
 import { type Component, type Focusable, fuzzyFilter, Input, parseKey, sliceByColumn, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { changes, lines, readText, type Change } from "./changes.ts";
+import { framed } from "./frame.ts";
 
 type Row = { text: string; path?: string; directory?: boolean; line?: number; color?: ThemeColor };
 type View = "files" | "diff" | "file" | "find";
@@ -242,6 +243,6 @@ export async function openViewer(pi: ExtensionAPI, ctx: ExtensionContext, view: 
 				return { handled: true };
 			},
 		};
-		return viewer;
+		return framed(viewer, theme);
 	}, { overlay: true, overlayOptions: { anchor: "center", width: "94%", margin: 1 } });
 }

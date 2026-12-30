@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { framed } from "./frame.ts";
 
 const HELP = [
 	"pi-loadout help",
@@ -66,8 +67,8 @@ export default function (pi: ExtensionAPI) {
 			}
 			await ctx.ui.custom<void>((tui, theme, keys, done) => {
 				let offset = 0;
-				const page = () => Math.max(1, tui.terminal.rows - 3);
-				return {
+				const page = () => Math.max(1, tui.terminal.rows - 5);
+				return framed({
 					invalidate() {},
 					render(width) {
 						const rows = HELP.flatMap((line) => wrapTextWithAnsi(/^\S/.test(line) ? theme.fg("accent", line) : line, width));
@@ -85,7 +86,7 @@ export default function (pi: ExtensionAPI) {
 						else return;
 						tui.requestRender();
 					},
-				};
+				}, theme);
 			}, { overlay: true, overlayOptions: { anchor: "center", width: "86%", margin: 1 } });
 		},
 	});
