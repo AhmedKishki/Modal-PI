@@ -74,11 +74,11 @@ check("I3 pi package, once", len(settings.get("packages", [])) == 1
       and (agent_dir / settings["packages"][0]).resolve() == REPO, settings)
 check("I4 grep, find and ls on, once; other tools and settings kept",
       settings.get("defaultTools") == ["+codemode", "+grep", "+find", "+ls"] and settings.get("theme") == "dark", settings)
-check("I5 pi.slice linked", ["systemctl", str(REPO), "--user", "link", str(REPO / "systemd" / "pi.slice")] in logged
+check("I5 pi.slice and llama.service linked", ["systemctl", str(REPO), "--user", "link", str(REPO / "systemd" / "pi.slice"),
+                                               str(REPO / "systemd" / "llama.service")] in logged
       and ["systemctl", str(REPO), "--user", "daemon-reload"] in logged, logged)
 check("I6 pi function in ~/.bashrc, once", bashrc.count('live/pi.bash') == 1, bashrc)
-check("I7 llama.service enabled and started",
-      ["systemctl", str(REPO), "--user", "enable", "--now", str(REPO / "systemd" / "llama.service")] in logged, logged)
+check("I7 nothing enabled or started", not any({"enable", "start", "--now"} & set(call) for call in logged if call[0] == "systemctl"), logged)
 check("I8 uv and llama installed once",
       [call[-1] for call in logged if call[0] == "curl"] == ["https://astral.sh/uv/install.sh", "https://llama.app/install.sh"], logged)
 

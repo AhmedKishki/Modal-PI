@@ -29,9 +29,8 @@ settings.defaultTools = [...tools, ...["+grep", "+find", "+ls"].filter((tool) =>
 fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");
 ' "$agent_dir/settings.json"
 
-systemctl --user link "$PWD/systemd/pi.slice"
+systemctl --user link "$PWD/systemd/pi.slice" "$PWD/systemd/llama.service"
 systemctl --user daemon-reload
-systemctl --user enable --now "$PWD/systemd/llama.service"
 
 # Upgrade only our own Bash hook. Keep its implementation in the checkout.
 python3 - <<'PY'

@@ -17,6 +17,7 @@
 			"./extensions/help.ts",
 			"./extensions/switch.ts",
 			"./extensions/quit.ts",
+			"./extensions/llama.ts",
 			"./extensions/pdf-reader.ts"
 		],
 		"prompts": [

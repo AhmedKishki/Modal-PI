@@ -4,6 +4,7 @@ import {
 	type AutocompleteProvider, type Component, type OverlayHandle, type ScrollView, type TUI,
 } from "@earendil-works/pi-tui";
 import { CommandLine, commandCompletions, runCommand } from "./command-line.ts";
+import { needsRouter, startRouter } from "./llama.ts";
 import { PromptEditor } from "./prompt-editor.ts";
 import { framed } from "./frame.ts";
 import { plain, TranscriptSearch } from "./transcript-search.ts";
@@ -103,8 +104,12 @@ class ModalEditor extends PromptEditor {
 		private bindings: ConstructorParameters<typeof CustomEditor>[2], private ui: ExtensionUIContext, private pi: ExtensionAPI,
 		private welcome: boolean) {
 		super(screen, theme, bindings, { embedWorkingStatus: true });
-		this.commandInput = new CommandLine(screen, theme, bindings, text => {
+		this.commandInput = new CommandLine(screen, theme, bindings, async text => {
 			this.input = undefined;
+			if (needsRouter(text)) {
+				this.screen.requestRender();
+				await startRouter(this.pi, this.ui);
+			}
 			runCommand(text, this.pi, this.ui, command => this.submitLocal(command));
 			this.screen.requestRender();
 		});

@@ -14,7 +14,7 @@ The launcher runs Pi at nice 19. `pi` with arguments or pipes also runs in `pi.s
 
 `/quit-all` (`extensions/quit.ts`) quits every pi session in the slice and everything they run. The TUI asks for confirmation with **cancel** selected. Outside the TUI, `/quit-all` stops the slice without asking.
 
-`systemd/llama.service` runs the llama.cpp router (`llama serve`, port 9931) in the slice from login on, so `/quit-all` stops it too. `systemctl --user start llama.service` starts it again.
+`systemd/llama.service` runs the llama.cpp router (`llama serve`, port 9931) in the slice. It does not start at login. `extensions/llama.ts` starts it before a request to a model on this router, and before `/llama` and `/login llama.cpp` in normal mode. It then runs until `/quit-all`, logout or `systemctl --user stop llama.service`.
 
 ## Footer
 
@@ -41,5 +41,6 @@ RPC clients receive free RAM (limited by `pi.slice`), idle CPU and available VRA
 python3 test/resources.py
 python3 test/viewer.py
 python3 test/quit.py
+python3 test/llama.py
 python3 test/reading.py
 ```

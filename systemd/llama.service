@@ -4,6 +4,5 @@ Description=llama.cpp router for pi
 [Service]
 Slice=pi.slice
 ExecStart=%h/.local/bin/llama serve --host 127.0.0.1
-
-[Install]
-WantedBy=default.target
+# The service counts as started once the router answers.
+ExecStartPost=curl -sf -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:9931/health
