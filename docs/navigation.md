@@ -2,10 +2,27 @@
 
 The fullscreen editor has two windows, each with its own draft and cursor position.
 
-- **normal** is the command window. It starts active. It handles transcript navigation, search, Pi slash commands, and `!` shell commands.
-- **insert** is the prompt window. Press `i` from normal to type a prompt for the agent. Enter sends it. Shift+Enter adds a newline; Alt+Enter queues a follow-up. Press `Esc` to return to normal without losing the draft.
+- **normal** is the command window, and a session starts in it. Use it to move through the transcript, search, copy, and run Pi slash commands and `!` shell commands.
+- **insert** is the prompt window. Press `i` in normal mode to type a prompt. Enter sends the prompt, Shift+Enter adds a newline and Alt+Enter queues a follow-up. Esc returns to normal mode and keeps the draft.
 
 Alt+V toggles the two modes. The active window shows its mode (`normal` or `insert`) in the bottom-right corner of its border. Click the workspace name or diff totals in the [footer](resources.md#footer) to inspect files or changes.
+
+## Selecting text in insert mode
+
+The keys are the usual desktop ones, not Vim's. Write a long prompt in a text editor and give the agent the file's path.
+
+| Key | Action |
+|---|---|
+| Shift+arrows | Select by character or by row |
+| Ctrl+Shift+← / → | Select by word |
+| Shift+Home / Shift+End | Select to the beginning / end of the line |
+| Ctrl+A | Select the whole prompt |
+| Ctrl+C / Ctrl+X | Copy / cut the selection. With nothing selected, clear the prompt / copy the last reply. |
+| Ctrl+V | Paste, replacing the selection |
+| Backspace / Delete | Delete the selection |
+| ← / → | Move to the beginning / end of the selection |
+
+Typing replaces the selection.
 
 ## Normal commands
 
@@ -37,23 +54,35 @@ Unknown commands stay local and never become prompts. Slash commands that contro
 | ↑ / ↓ or k / j | Move one rendered line up / down, scrolling at the edge |
 | ← / → or h / l | Move one character left / right |
 | Home / End or 0 / $ | Move to the first / last character of the line |
+| `^` | Move to the first non-blank character |
+| `w` / `b` / `e` | Next word start / previous word start / word end. Punctuation forms its own words: `std`, `::`, `cout`. |
+| `f` / `F` then a character | Find that character forwards / backwards on this line |
+| `t` / `T` then a character | Move forwards / backwards on this line, stopping one character short of that character |
+| `;` / `,` | Repeat the last character search in the same / opposite direction |
+| `{` / `}` | Jump to your previous / next prompt |
 | Ctrl+D / Ctrl+U | Scroll down / up half a page |
 | Ctrl+F / Ctrl+B or PageDown / PageUp | Scroll down / up one page |
 | gg / G | Jump to the first / last line (Ctrl+End also reaches the last line) |
 | Shift+arrows | Extend a selection |
 | Shift+Home / Shift+End | Select to the beginning / end of the line |
-| v | Toggle visual selection; move to include text |
-| y | Copy through Pi's clipboard and stay in normal mode |
-| Esc | Clear selection and search highlights |
+| `v` / `V` | Select characters / whole rendered lines. Move to extend the selection. Press the other key to switch, or the same key to cancel. |
+| `o` | Swap the moving and fixed ends of a visual selection |
+| `y` | Copy the selection |
+| `yy` / `yw` | With nothing selected, copy the rendered line / from the cursor to the end of the word |
+| `yi"` / `yi(` | With nothing selected, copy the text inside the double quotes / parentheses around the cursor, on one rendered line |
+| Esc | Cancel an unfinished key sequence, otherwise clear selection and search highlights |
 
-The cursor keeps its column when it passes shorter lines. While the cursor is on the last line, the view follows new output. Move up one line to keep your place. Selection pauses following, too. Press `G` with no selection to catch up.
+After you send a prompt, the cursor goes to the first line of the reply. Before the reply arrives, the cursor waits on the last line, and moving it cancels the jump. A queued prompt that the agent receives while you are in normal mode does not move the cursor. Without a new prompt, the cursor keeps its place when you switch modes.
+
+While the cursor is on the last line and nothing is selected, the view follows new output. Move up one line to stop following, and press `G` to resume.
+
+The cursor keeps its column when it passes shorter lines.
 
 ### Copy into a prompt
 
-1. `Shift+Arrows` or `v` then arrows: highlight text.
-2. `y`: copy.
-3. `i`: enter insert mode.
-4. `Ctrl+Shift+V`: paste in the Ptyxis terminal.
+1. Select with `v` or `V` and copy with `y`, or copy one line with `yy`.
+2. Press `i` to return to your draft.
+3. Paste with Ctrl+V.
 
 ## Search
 

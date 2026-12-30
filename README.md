@@ -2,7 +2,7 @@
 
 A modal agent loadout for [Pi](https://github.com/earendil-works/pi), a coding agent CLI. The loadout is a Pi package of extensions, prompt templates and subagents, with a session launcher and systemd resource limits.
 
-Modal means Pi's interface has a normal mode and an insert mode, as Vim does. Normal mode is for navigating, searching and copying transcript text, and for running Pi and shell commands: `j` moves the cursor down the transcript and `/` starts a Pi command. Insert mode is for writing prompts: `j` and `/` are characters typed into the prompt. A session starts in normal mode. A mistyped command in normal mode gives an error, where stock Pi would send it to the model as a prompt. A prompt that begins with `/` or `!` in insert mode reaches the agent as written. Each mode keeps its own draft and cursor.
+Modal means Pi's interface has a normal mode and an insert mode, as Vim does. Normal mode is for navigating, searching and copying transcript text, and for running Pi and shell commands: `j` moves the cursor down the transcript and `/` starts a Pi command. Insert mode is for writing prompts: `j` and `/` are characters typed into the prompt. A session starts in normal mode. A mistyped command in normal mode gives an error, where stock Pi would send it to the model as a prompt. A prompt that begins with `/` or `!` in insert mode reaches the agent as written. Each mode keeps its own draft and cursor. After you send a prompt, the normal mode cursor goes to the start of the reply.
 
 ## Features
 

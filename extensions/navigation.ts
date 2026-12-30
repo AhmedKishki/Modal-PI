@@ -1,10 +1,12 @@
-import { CustomEditor, type ExtensionAPI, type ExtensionUIContext } from "@earendil-works/pi-coding-agent";
+import { CustomEditor, UserMessageComponent, type ExtensionAPI, type ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import {
-	CURSOR_MARKER, isKeyRelease, parseKey, renderFakeCursor, truncateToWidth, visibleWidth,
+	CURSOR_MARKER, decodePrintableKey, isKeyRelease, parseKey, renderFakeCursor, truncateToWidth, visibleWidth,
 	type AutocompleteProvider, type Component, type OverlayHandle, type ScrollView, type TUI,
 } from "@earendil-works/pi-tui";
 import { CommandLine, commandCompletions, runCommand } from "./command-line.ts";
+import { PromptEditor } from "./prompt-editor.ts";
 import { plain, TranscriptSearch } from "./transcript-search.ts";
+import { cellAt, findChar, wordMotion, yankRange, type Find } from "./transcript-motions.ts";
 
 // Pi 1.12 exposes selection copying, but not the rendered rows or a keyboard
 // selection setter. Use the same document coordinates as its mouse selection.
@@ -14,6 +16,7 @@ type Screen = TUI & {
 	currentLayout?: { primaryScrollView?: ScrollView };
 	selectionAnchor?: Endpoint;
 	selectionFocus?: Endpoint;
+	hasActiveSelection(): boolean;
 	resetTextSelection(): void;
 	copyActiveSelectionToClipboard(): Promise<boolean>;
 };
@@ -21,7 +24,7 @@ type RenderedLines = {
 	width: number;
 	height: number;
 	joinLines(): readonly string[];
-	anchorAt(row: number): unknown;
+	anchorAt(row: number): { component: Component } | undefined;
 	rowOf(anchor: unknown): number | undefined;
 };
 function transcript(tui: Screen) {
@@ -32,20 +35,29 @@ function transcript(tui: Screen) {
 }
 type Transcript = NonNullable<ReturnType<typeof transcript>>;
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(n, high));
-const graphemes = new Intl.Segmenter();
+const textStart = (line: string) => visibleWidth(plain(line).match(/^\s*/)?.[0] ?? "");
 
-// A preferred screen column survives short lines. Never land inside a wide glyph.
-function cellAt(text: string, preferred: number) {
-	let col = 0;
-	let cell = { col, text: " ", width: 1 };
-	for (const { segment } of graphemes.segment(text)) {
-		const width = visibleWidth(segment);
-		if (!width) continue;
-		cell = { col, text: segment, width };
-		col += width;
-		if (col > preferred) break;
+// Pi marks both replies and prompts with OSC 133. Stop at the first text row
+// of a user message, not its padding or the assistant's next response.
+function promptRow({ layout, lines }: Transcript, row: number, step: number) {
+	for (let i = row + step - 1; i >= 0 && i < lines.length - 1; i += step) {
+		if (lines[i].startsWith("\x1b]133;A") && layout.anchorAt(i)?.component instanceof UserMessageComponent) return i + 1;
 	}
-	return cell;
+}
+
+function lastPrompt(doc: Transcript) {
+	const row = promptRow(doc, doc.lines.length, -1);
+	if (row !== undefined) return { row, component: doc.layout.anchorAt(row)?.component };
+}
+
+// The first text row under the last prompt. Pi announces a prompt before showing it,
+// so `previous` tells whether the last prompt on screen is the new one yet.
+function replyRow(doc: Transcript, previous?: Component) {
+	const prompt = lastPrompt(doc);
+	if (!prompt || prompt.component === previous) return;
+	const promptEnd = doc.lines.findIndex((line, i) => i >= prompt.row && line.startsWith("\x1b]133;B"));
+	const row = doc.lines.findIndex((line, i) => i > promptEnd && plain(line).trim());
+	if (row >= 0) return row;
 }
 
 // A non-capturing overlay paints just the requested cells, not an entire row.
@@ -66,14 +78,16 @@ function marker(tui: Screen, locate: (doc: Transcript) => Mark | undefined) {
 	});
 }
 
-class ModalEditor extends CustomEditor {
+class ModalEditor extends PromptEditor {
 	private row = -1;
 	private column = 0;
 	private top = 0;
 	private height = 0;
 	private layout?: RenderedLines;
-	private selection?: Point & { visual: boolean; pastEnd: boolean };
-	private pendingG = false;
+	private selection?: Point & { visual: boolean; linewise: boolean; pastEnd: boolean };
+	private pending = "";
+	private lastFind?: Find;
+	private awaitingReply?: { previousPrompt?: Component };
 	private mode: "normal" | "insert" = "normal";
 	private cursor?: OverlayHandle;
 	private highlight?: OverlayHandle;
@@ -184,6 +198,7 @@ class ModalEditor extends CustomEditor {
 		// Pi handles Ctrl+End before the editor, even when the bottom is already visible.
 		const jumpToEnd = layout === previous && sameSize && view.isFollowingEnd;
 		if (layout === previous && sameSize && this.top === view.scrollTop && !jumpToEnd) return;
+		if (this.awaitingReply) return this.goToReply(doc, this.awaitingReply.previousPrompt);
 		const resizeAtEnd = previous && !sameSize && this.top + this.height >= previous.height;
 		if (jumpToEnd || (previous && this.row >= previous.height - 1 && !this.selection && view.isFollowingEnd)) {
 			this.row = lines.length - 1;
@@ -214,6 +229,12 @@ class ModalEditor extends CustomEditor {
 		if (this.selection) {
 			this.selection.row = clamp(this.selection.row, 0, lines.length - 1);
 			const { row, col, visual, pastEnd } = this.selection;
+			if (this.selection.linewise) {
+				const last = Math.max(row, this.row);
+				this.screen.selectionAnchor = { scrollView: view, row: Math.min(row, this.row), col: 0, boundary: true };
+				this.screen.selectionFocus = { scrollView: view, row: last, col: visibleWidth(lines[last]), boundary: true };
+				return;
+			}
 			const cell = cellAt(plain(lines[this.row]), this.column);
 			// Shift extends to a boundary; visual mode includes the cell under the cursor.
 			const single = visual && row === this.row && col === cell.col;
@@ -223,8 +244,38 @@ class ModalEditor extends CustomEditor {
 		}
 	}
 
+	/** A sent prompt makes the old reading position obsolete. */
+	promptSent(startsRun: boolean) {
+		// A queued prompt can arrive while the user is reading. Don't move the cursor then.
+		if (this.mode === "normal" && !startsRun) return;
+		const doc = transcript(this.screen);
+		this.awaitingReply = { previousPrompt: doc && lastPrompt(doc)?.component };
+		if (this.mode === "normal") this.clearSelection();
+		else doc?.view.scrollToEnd();
+	}
+
+	private goToReply(doc: Transcript, previousPrompt?: Component) {
+		const reply = replyRow(doc, previousPrompt);
+		if (reply !== undefined) this.awaitingReply = undefined;
+		// Until the reply arrives, wait on the last line, where the view follows new output.
+		this.row = reply ?? doc.lines.length - 1;
+		this.column = textStart(doc.lines[this.row]);
+		this.place(doc, this.row);
+	}
+
 	private clearSelection() {
 		this.selection = undefined;
+		this.screen.resetTextSelection();
+	}
+
+	private yankText(view: ScrollView, text: string, col: number, keys: string) {
+		const range = yankRange(text, col, keys);
+		if (!range || range.start >= range.end) return;
+		const point = { scrollView: view, row: this.row, boundary: true };
+		this.screen.selectionAnchor = { ...point, col: range.start };
+		this.screen.selectionFocus = { ...point, col: range.end };
+		// Pi snapshots the text before awaiting the clipboard. Don't move the reading cursor.
+		void this.screen.copyActiveSelectionToClipboard();
 		this.screen.resetTextSelection();
 	}
 
@@ -238,14 +289,17 @@ class ModalEditor extends CustomEditor {
 		this.screen.requestRender();
 	}
 
-	private activateNormal(doc: Transcript, restore = true) {
+	private activateNormal(doc: Transcript) {
 		if (this.cursor) return;
 		const { view, lines } = doc;
-		if (this.row < 0 || this.row >= lines.length) {
-			this.row = Math.max(0, Math.min(lines.length, view.scrollTop + view.viewportHeight) - 1);
-			this.column = Math.max(0, plain(lines[this.row]).search(/\S/));
+		if (this.awaitingReply) this.goToReply(doc, this.awaitingReply.previousPrompt);
+		else {
+			if (this.row < 0 || this.row >= lines.length) {
+				this.row = Math.max(0, Math.min(lines.length, view.scrollTop + view.viewportHeight) - 1);
+				this.column = textStart(lines[this.row]);
+			}
+			this.place(doc);
 		}
-		if (restore) this.place(doc);
 		this.highlight = marker(this.screen, ({ view }) => {
 			if (!this.focused || this.input || this.selection) return;
 			const hit = this.search?.match();
@@ -280,7 +334,7 @@ class ModalEditor extends CustomEditor {
 		this.highlight = undefined;
 		this.search = undefined;
 		this.clearSelection();
-		this.pendingG = false;
+		this.pending = "";
 		this.layout = undefined;
 		const view = transcript(this.screen)?.view;
 		view?.scrollTo(view.scrollTop); // Restore Pi's ordinary follow behaviour at the bottom.
@@ -289,6 +343,7 @@ class ModalEditor extends CustomEditor {
 
 	private enterNormal() {
 		if (this.mode === "normal") return;
+		this.deselectPrompt();
 		this.mode = "normal";
 		if (this.provider) this.setAutocompleteProvider(this.provider);
 		const doc = transcript(this.screen);
@@ -309,6 +364,7 @@ class ModalEditor extends CustomEditor {
 		if (!doc || !hit) return;
 		this.closeInput();
 		this.clearSelection();
+		this.awaitingReply = undefined;
 		this.row = hit.row;
 		this.column = hit.col;
 		this.place(doc, hit.row - Math.floor(doc.view.viewportHeight / 3));
@@ -332,7 +388,8 @@ class ModalEditor extends CustomEditor {
 	handleInput(data: string) {
 		if (isKeyRelease(data)) return;
 		this.welcome = false;
-		const key = parseKey(data);
+		// A shifted key arrives as "G" or, with the Kitty protocol, as an escape sequence. Read both as "G".
+		const key = decodePrintableKey(data) ?? parseKey(data);
 		if (this.mode === "insert") {
 			if (key === "escape" || key === "alt+v") return this.enterNormal();
 			return this.promptInput(data);
@@ -343,13 +400,22 @@ class ModalEditor extends CustomEditor {
 			if (key?.startsWith("alt+") && this.onExtensionShortcut?.(data)) return;
 			return this.input.handleInput(data);
 		}
-		const pending = this.pendingG;
-		this.pendingG = false;
-		if (key === "alt+v" || key === "i") return this.enterInsert();
-		if (key === "/") return this.openCommand("/");
-		if (key === "!" || key === "shift+1") return this.openCommand("!");
-		if (key === "?" || key === "shift+/" || key === "alt+/") return this.openSearch();
+		this.normalInput(data, key);
+	}
+
+	private normalInput(data: string, key = "") {
+		const pending = this.pending;
+		this.pending = "";
+		if (key === "alt+v") return this.enterInsert();
 		if (key === "ctrl+c") return this.onEscape?.();
+		if (pending && key === "escape") return;
+		// y, f, F, t and T use the next key as their argument. g only waits for a second g.
+		const argument = pending !== "" && pending !== "g";
+		if (!argument) switch (key) {
+			case "i": return this.enterInsert();
+			case "/": case "!": return this.openCommand(key);
+			case "?": case "alt+/": return this.openSearch();
+		}
 		const doc = transcript(this.screen);
 		if (!doc) return;
 		if (!this.cursor) this.activateNormal(doc);
@@ -359,64 +425,131 @@ class ModalEditor extends CustomEditor {
 			return this.place(doc);
 		}
 		this.sync(doc);
-		if (key === "n") return this.jump(1);
-		if (key === "N" || key === "shift+n") return this.jump(-1);
-		if (key === "y") return void this.copy();
+		this.awaitingReply = undefined;
+		const text = plain(doc.lines[this.row]);
+		const { col } = cellAt(text, this.column);
 
-		const { lines, view } = doc;
-		const row = this.row;
-		const text = plain(lines[row]);
-		const cell = cellAt(text, this.column);
-		const shift = key?.match(/^shift\+(left|right|up|down|home|end)$/)?.[1];
-		const half = Math.max(1, Math.floor(view.viewportHeight / 2));
-		const page = Math.max(1, view.viewportHeight - 2);
-		let scroll = 0;
-		let pastEnd = false;
-		switch (shift ?? key) {
-			case "v": break;
-			case "ctrl+d": scroll = half; break;
-			case "ctrl+u": scroll = -half; break;
-			case "ctrl+f": scroll = page; break;
-			case "ctrl+b": scroll = -page; break;
-			case "down": case "j": this.row++; break;
-			case "up": case "k": this.row--; break;
-			case "G": case "shift+g": this.row = lines.length - 1; break;
+		if (pending === "y" && key === "i") { this.pending = "yi"; return; }
+		if (pending.startsWith("y")) return this.yankText(doc.view, text, col, pending + key);
+		if (argument) {
+			const char = decodePrintableKey(data) ?? data;
+			if (!/^\P{Cc}$/u.test(char)) return;
+			this.lastFind = { char, step: pending === "f" || pending === "t" ? 1 : -1, till: pending.toLowerCase() === "t" };
+			this.column = findChar(text, col, this.lastFind, false) ?? this.column;
+			return this.moved(doc, doc.view.scrollTop);
+		}
+		switch (key) {
+			case "n": return this.jump(1);
+			case "N": return this.jump(-1);
+			case "v": case "V": return this.toggleVisual(doc, col, key === "V");
+			case "o": return this.swapEnds(doc, col);
+			case "y":
+				if (this.selection || this.screen.hasActiveSelection()) return void this.copy();
+				this.pending = key;
+				return;
+			case "f": case "F": case "t": case "T":
+				this.pending = key;
+				return;
 			case "g":
-				if (!pending) { this.pendingG = true; return; }
-				this.row = 0;
-				break;
-			case "left": case "h":
-				this.column = this.selection?.pastEnd ? cell.col : cellAt(text, cell.col - 1).col;
-				break;
-			case "right": case "l":
-				this.column = cellAt(text, cell.col + cell.width).col;
-				pastEnd = !!shift && this.column === cell.col;
-				break;
-			case "home": case "0": this.column = 0; break;
-			case "end": case "$": case "shift+4":
-				this.column = cellAt(text, Infinity).col;
-				pastEnd = !!shift;
-				break;
-			default:
-				// Allow app and session controls, but never submit or edit a hidden draft.
-				if (this.onExtensionShortcut?.(data)) return;
-				for (const [action, handler] of this.actionHandlers) {
-					if (!action.startsWith("app.message.") && action !== "app.editor.external" && action !== "app.clear" && this.bindings.matches(data, action)) return handler();
-				}
+				if (pending === "g") break;
+				this.pending = key;
 				return;
 		}
-		if ((shift || key === "v") && !this.selection) {
+
+		const shift = key.match(/^shift\+(left|right|up|down|home|end)$/)?.[1];
+		const start = { row: this.row, col };
+		const top = this.move(shift ?? key, doc, text, col);
+		if (top === undefined) return this.appAction(data);
+		if (!shift) return this.moved(doc, top);
+		if (!this.selection) {
 			this.screen.resetTextSelection();
-			const atEnd = cell.col + cell.width === visibleWidth(text);
-			const col = shift === "home" && atEnd ? cell.col + cell.width : cell.col;
-			this.selection = { row, col, visual: !shift, pastEnd };
-		} else if (this.selection && (key === "v" || (!shift && !this.selection.visual))) {
-			this.clearSelection();
+			// Shift+Home from the last character includes that character.
+			const width = visibleWidth(text);
+			if (shift === "home" && col + cellAt(text, col).width === width) start.col = width;
+			this.selection = { ...start, visual: false, linewise: false, pastEnd: false };
 		}
+		this.moved(doc, top, true, shift === "end" || (shift === "right" && this.column === col));
+	}
+
+	/** Move the cursor. Returns the new top row of the view, or undefined if the key has nowhere to go. */
+	private move(key: string, doc: Transcript, text: string, col: number) {
+		const { lines, view } = doc;
+		const half = Math.max(1, Math.floor(view.viewportHeight / 2));
+		const page = Math.max(1, view.viewportHeight - 2);
+		const scroll = (rows: number) => { this.row += rows; return view.scrollTop + rows; };
+		switch (key) {
+			case "ctrl+d": return scroll(half);
+			case "ctrl+u": return scroll(-half);
+			case "ctrl+f": return scroll(page);
+			case "ctrl+b": return scroll(-page);
+			case "{": case "}": {
+				const target = promptRow(doc, this.row, key === "{" ? -1 : 1);
+				if (target === undefined) return;
+				this.row = target;
+				this.column = textStart(lines[target]);
+				return target;
+			}
+			case "down": case "j": this.row++; break;
+			case "up": case "k": this.row--; break;
+			case "g": this.row = 0; break;
+			case "G": this.row = lines.length - 1; break;
+			case "left": case "h": this.column = this.selection?.pastEnd ? col : cellAt(text, col - 1).col; break;
+			case "right": case "l": this.column = cellAt(text, col + cellAt(text, col).width).col; break;
+			case "home": case "0": this.column = 0; break;
+			case "end": case "$": this.column = cellAt(text, Infinity).col; break;
+			case "^": this.column = textStart(text); break;
+			case "w": case "b": case "e": {
+				const target = wordMotion(lines, this.row, col, key);
+				if (!target) return;
+				this.row = target.row;
+				this.column = target.col;
+				break;
+			}
+			case ";": case ",": {
+				if (!this.lastFind) return;
+				const step = key === ";" ? this.lastFind.step : -this.lastFind.step;
+				this.column = findChar(text, col, { ...this.lastFind, step }, true) ?? this.column;
+				break;
+			}
+			default: return;
+		}
+		return view.scrollTop;
+	}
+
+	/** Show the cursor after a move. A plain move ends a Shift selection and extends a visual one. */
+	private moved(doc: Transcript, top: number, shift = false, pastEnd = false) {
+		if (this.selection && !shift && !this.selection.visual) this.clearSelection();
 		if (this.selection) this.selection.pastEnd = pastEnd;
-		this.row += scroll;
-		this.place(doc, view.scrollTop + scroll);
+		this.place(doc, top);
 		this.screen.requestRender();
+	}
+
+	private toggleVisual(doc: Transcript, col: number, linewise: boolean) {
+		if (!this.selection) {
+			this.screen.resetTextSelection();
+			this.selection = { row: this.row, col, visual: true, linewise, pastEnd: false };
+		} else if (this.selection.visual && this.selection.linewise !== linewise) {
+			this.selection.linewise = linewise;
+		} else this.clearSelection();
+		this.moved(doc, doc.view.scrollTop);
+	}
+
+	private swapEnds(doc: Transcript, col: number) {
+		if (!this.selection?.visual) return;
+		const fixed = { row: this.row, col };
+		this.row = this.selection.row;
+		this.column = this.selection.col;
+		Object.assign(this.selection, fixed);
+		this.moved(doc, doc.view.scrollTop);
+	}
+
+	/** Allow app and session controls, but never submit or edit a hidden draft. */
+	private appAction(data: string) {
+		if (this.onExtensionShortcut?.(data)) return;
+		for (const [action, handler] of this.actionHandlers) {
+			const editsDraft = action.startsWith("app.message.") || action === "app.editor.external" || action === "app.clear";
+			if (!editsDraft && this.bindings.matches(data, action)) return handler();
+		}
 	}
 }
 
@@ -431,5 +564,7 @@ export default function (pi: ExtensionAPI) {
 			return editor;
 		});
 	});
+	pi.on("before_agent_start", event => { if (event.messageType === "user") editor?.promptSent(true); });
+	pi.on("message_start", event => { if (event.message.role === "user") editor?.promptSent(false); });
 	pi.on("session_shutdown", () => { editor?.leave(); editor = undefined; });
 }

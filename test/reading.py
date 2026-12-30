@@ -28,6 +28,17 @@ env = {**os.environ, "HOME": str(tmp), "PI_CODING_AGENT_DIR": str(agent), "PI_OF
 env.pop("PI_LIVE", None)
 clipboard = tmp / "clipboard"
 env["READING_CLIPBOARD"] = str(clipboard)
+# Exercise Pi's real Ctrl+V and unselected Ctrl+X handlers against a private clipboard.
+env.pop("DISPLAY", None)
+env["WAYLAND_DISPLAY"] = "reading-test"
+env["PATH"] = str(agent / "bin") + os.pathsep + env["PATH"]
+for name, action in {
+	"wl-paste": 'if [ "$1" = --list-types ]; then echo text/plain; else dd if="$READING_CLIPBOARD" status=none; fi',
+	"wl-copy": 'dd of="$READING_CLIPBOARD" status=none',
+}.items():
+	tool = agent / "bin" / name
+	tool.write_text("#!/bin/sh\n" + action + "\n")
+	tool.chmod(0o755)
 log = tmp / "prompts.jsonl"
 env["READING_LOG"] = str(log)
 term = pexpect.spawn(
@@ -101,10 +112,14 @@ up, down, right, left = ("\x1b[" + direction for direction in "ABCD")
 shift_up, shift_down, shift_right, shift_left, shift_home, shift_end = ("\x1b[1;2" + direction for direction in "ABCDHF")
 
 
-def copied(keys):
+def yank(keys):
 	clipboard.unlink(missing_ok=True)
-	press(keys + "y")
+	press(keys)
 	return clipboard.read_text() if clipboard.exists() else None
+
+
+def copied(keys):
+	return yank(keys + "y")
 
 
 try:
@@ -151,6 +166,7 @@ try:
 	normal = press("\x1b")
 	last, col = cursor(normal)
 	check("P3 Esc enters normal mode with a transcript cursor", "normal" in plain(normal) and 0 < last < 30, normal)
+	check("the cursor starts at the top of a new reply", 1 in lines_in(normal) and 120 not in lines_in(normal), normal)
 	press("i")
 	draft = cursor(press("draft-alpha"))
 	insertion = cursor(press(left))
@@ -193,6 +209,7 @@ try:
 	check("shift+right copies one wide character", copied(shift_right) == "界")
 	check("v includes both ends across graphemes", copied("vh") == "界e\u0301")
 	check("v toggles selection off", copied("vv") is None)
+	press("\x1b")  # Cancel the resulting bare y before the next movement.
 	press("l")
 	check("P5d Alt+V restores the draft cursor", cursor(press("\x1bv")) == insertion)
 	check("P5e Alt+V restores the transcript cursor", cursor(press("\x1bv")) == cursor(accent))
@@ -214,6 +231,9 @@ try:
 	check("P9 Ctrl+B returns to beginning", 1 in lines_in(pull(.5)))
 	bottom = press("G")
 	check("P10 G reaches the last row", 120 in lines_in(bottom) and cursor(bottom)[0] == last, bottom)
+	kitty_G, kitty_V = "\x1b[103:71;2u", "\x1b[118:86;2u"
+	check("shifted letters work in terminals with the Kitty protocol", "line 120" in (copied("gg" + kitty_V + kitty_G) or ""))
+	press("G")
 	check("P10a PageUp and PageDown move the viewport", 95 in lines_in(press("\x1b[5~")) and 120 in lines_in(press("\x1b[6~")))
 	search = press("?Ndle")
 	check("P11 fuzzy popup has count, previews and its own cursor", "search: Ndle" in plain(search) and "1/2 matches" in search and {11, 95} <= lines_in(search) and 0 < cursor(search)[0] < last, search)
@@ -235,6 +255,7 @@ try:
 	press("hh")
 	press("\x1b")
 	check("Esc cleared selection", copied("") is None)
+	press("\x1b")  # With no selection, y starts a copy command. Esc cancels it.
 	escaped = press("i")
 	check("P15 i enters insert prompt at the original insertion point", "insert" in escaped and cursor(escaped) == insertion, escaped)
 	typed = press("x")
@@ -270,7 +291,8 @@ try:
 		check(f"Ctrl+End from {start!r} lands on the final line", cursor(jump)[0] == last, jump)
 	check("Ctrl+End resumes following", "incoming 6" in plain(press(append)))
 	send("/help\r")
-	help_open = wait_for(r"pi-loadout help", 4)
+	# The title and the sessions section can arrive in different terminal reads.
+	help_open = wait_for(r"pi-loadout help[\s\S]*?/detach", 4)
 	check("P20 /help opens the concise manual", bool(help_open) and "/detach" in help_open and "alt+v" in help_open, help_open)
 	check("PageDown reveals the last help entry", "footer: sessions N" in plain(press("\x1b[6~")))
 	press("\x1b")
@@ -314,6 +336,110 @@ try:
 		check(f"prompt sends {text} literally", messages[-1]["content"][0]["text"] == text, str(messages))
 	check("prompt did not run shell command", not (tmp / "prompt-was-executed").exists())
 	check("shell command and output absent from later model context", "LOCAL-" not in log.read_text())
+
+	press("keep-this" + left)
+	press("\x1b")
+	check("{ stops at the last user prompt", yank("G{yw") == "/")
+	check("{ skips the assistant reply", (yank("{yy") or "").strip() == "!touch prompt-was-executed")
+	check("} returns to the next user prompt", (yank("}yy") or "").strip() == "/quit")
+	check("first prompt from the top", (yank("gg}yy") or "").strip() == "go")
+	press("?line 118 call\r")
+	check("^ and e include the whole first word", copied("^ve") == "line")
+	check("w finds the following word; yw leaves cursor in place", yank("wyw") == "118" and yank("yw") == "118")
+	check("b moves to previous word", yank("byw") == "line")
+	check("f finds a wide cell, not its second column", copied("f界v") == "界")
+	check("yi double quote keeps graphemes intact", yank('yi"') == "a界e\u0301z")
+	check("yi( copies inner pair only", yank("yi(") == '"a界e\u0301z"')
+	check("f and ; repeat, comma reverses", copied("^f(v;,") == "(" and copied("v;") == "(outer(")
+	check("V to v narrows to the cursor", copied("Vv") == "(")
+	check("Esc cancels unfinished yi without changing the cursor", yank("yi\x1b") is None and copied("v") == "(")
+	check("t stops before the next match", copied("^t(v") == "l")
+	check("; skips the adjacent t match", copied(";v") == "r")
+	check("T and F search backwards", copied("$T(v") == '"' and copied("F(v") == "(")
+	check("symbol run counts as one word", yank("f:yw") == "::")
+	check("w crosses line boundaries", yank("$wyw") == "line")
+	check("visual o swaps ends before extending", copied("^wveoh") == " 119")
+	check("V selects complete lines backwards", [s.strip() for s in (copied("Vk") or "").splitlines()] == ['line 118 call(outer("a界e\u0301z"), std::cout)', 'line 119 a界e\u0301z'])
+	check("no delimiters leaves clipboard alone", yank('jyi"') is None)
+	press("f\x1b")
+	check("reading commands never edit the hidden draft", "keep-thixs" in plain(press("ix")))
+
+	select_all, copy, cut, paste, undo = "\x01", "\x03", "\x18", "\x16", "\x1b[45;5u"
+	word_left, word_right = "\x1b[1;6D", "\x1b[1;6C"
+	home, end = "\x1b[H", "\x1b[F"
+	check("Ctrl+A and Ctrl+C copy the draft", yank(select_all + copy) == "keep-thixs")
+	press("one two")
+	marked = press(word_left)
+	check("word selection is visible", "\x1b[7mtwo\x1b[27m" in marked, marked)
+	check("Ctrl+Shift+Left selects word", yank(copy) == "two")
+	blocked = clipboard.with_suffix(".blocked")
+	blocked.touch()
+	press(cut)
+	blocked.unlink()
+	check("failed cut keeps the selected text", yank(copy) == "two")
+	check("Ctrl+X cuts selection", yank(cut) == "two")
+	press(paste)
+	check("Ctrl+V restores the cut word", yank(select_all + copy) == "one two")
+	check("Ctrl+Shift+Right from start selects first word", yank(home + word_right + copy) == "one")
+	clipboard.write_text("three")
+	press(paste)
+	check("Ctrl+V replaces selection", yank(select_all + copy) == "three two")
+	check("undo restores replaced text in one step", yank(undo + select_all + copy) == "one two")
+	check("Shift+Home selects back to start", yank(end + left + shift_home + copy) == "one tw")
+	check("Shift+End selects to end", yank(home + right + shift_end + copy) == "ne two")
+	check("Backspace removes only selection", yank("\x7f" + select_all + copy) == "o")
+	press("a界e\u0301z")
+	check("Shift+Left selects whole graphemes", yank(left + shift_left * 2 + copy) == "界e\u0301")
+	check("Shift+Right shrinks selection", yank(shift_right + copy) == "e\u0301")
+	check("Delete removes selected grapheme", yank("\x1b[3~" + select_all + copy) == "a界z")
+	press("\x1b[200~first\nsecond\x1b[201~")
+	check("Shift+Up spans logical lines", yank(shift_up + copy) == "\nsecond")
+	check("Shift+Down spans logical lines", yank(left + shift_down + copy) == "\nsecon")
+	check("Ctrl+A preserves newline", yank(select_all + copy) == "first\nsecond")
+	check("multiline replacement joins the unselected text", yank(home + shift_left + "-" + select_all + copy) == "first-second")
+	check("undo joins the selection and replacement in one edit", yank(undo + select_all + copy) == "first\nsecond")
+	press("\x1b[200~" + "X" * 1050 + "\x1b[201~")
+	check("copy expands a collapsed paste", yank(shift_left + copy) == "X" * 1050)
+	check("undo terminal paste restores multiline draft", yank(undo + select_all + copy) == "first\nsecond")
+	press("wrapped " * 20)
+	check("Shift+Up on wrapped input stays in draft", (yank(shift_up + copy) or "").startswith("wrapped "))
+	check("selection survives wrap without fake newlines", yank(select_all + copy) == "wrapped " * 20)
+	check("Ctrl+Y restores text deleted with Ctrl+K", yank(home + "\x0b" + "\x19" + select_all + copy) == "wrapped " * 20)
+	check("Esc returns directly to normal with a selection", "normal" in plain(press("\x1b")))
+	check("return to insert clears selection, not the draft", yank("i!" + select_all + copy) == "wrapped " * 20 + "!")
+	check("unselected Ctrl+X copies the last reply", (yank(right + cut) or "").startswith("reply "))
+	press(copy)
+	check("unselected Ctrl+C still clears input", yank("fresh" + select_all + copy) == "fresh")
+
+	press("\x1b")
+	press("gg")
+	kept = cursor(press("j"))
+	check("the cursor keeps its place without a new prompt", cursor(press("i") + press("\x1b")) == kept)
+	reply = r"reply \d+"
+	sent = press("i" + select_all + "next\r")
+	check("sending a prompt scrolls to the end", re.search(reply, plain(sent)), sent)
+	bells = lambda text: re.sub(r"\x1b[\]_][^\x07\x1b]*(\x07|\x1b\\)", "", text).count("\x07")
+	check("Pi rings once when the reply is complete", bells(sent) == 1, sent)
+	press("\x1b")
+	check("opening the session picker does not ring", bells(press("\x1bs") + press("\x1b")) == 0)
+	first = yank("yy") or ""
+	check("a prompt moves the cursor to its reply", re.fullmatch(reply, first.strip()), first)
+	press("gg")
+	press("inext\r\x1b")
+	second = yank("yy") or ""
+	check("Esc before the reply still leads to it", re.fullmatch(reply, second.strip()) and second != first, second)
+	press("gg")
+	press("/review\r")
+	third = yank("yy") or ""
+	check("a prompt template from normal mode does the same", re.fullmatch(reply, third.strip()) and third != second, third)
+	press("islow\r")
+	press("queued\x1b\r")
+	press("\x1b")
+	press("gg")
+	reading = yank("jyy") or ""
+	pull(1.2)
+	check("replies do not move a cursor in use", reading.strip() == "go" and yank("yy") == reading, reading)
+	check("the queued prompt was answered meanwhile", "queued" in log.read_text().splitlines()[-1])
 finally:
 	term.close(force=True)
 	shutil.rmtree(tmp)
