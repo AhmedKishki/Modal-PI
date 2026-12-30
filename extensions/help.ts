@@ -3,7 +3,7 @@ import { matchesKey, truncateToWidth, wrapTextWithAnsi } from "@earendil-works/p
 import { framed } from "./frame.ts";
 
 const HELP = [
-	"pi-loadout help",
+	"Modal-PI help",
 	"",
 	"modes",
 	"  normal      command window · navigate · / command · ! shell",
