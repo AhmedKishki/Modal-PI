@@ -47,6 +47,7 @@ const HELP = [
 	"  web_search, web_fetch   research pages and PDFs",
 	"  pdf_reader              local PDF pages (1-based, max 20 per call)",
 	"  subagent                web / worker task; ctrl+o previews activity",
+	"  questionnaire           multiple-choice questions · ←→ part · ↑↓ choose · enter select · esc cancel",
 	"",
 	"pi basics and settings",
 	"  ctrl+o expand · /settings /login /logout /model /thinking",

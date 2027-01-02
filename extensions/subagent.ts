@@ -8,7 +8,7 @@
  *   pi --mode json --no-session --no-context-files --no-skills --provider <p> --model <id> --tools <tools>
  *     --append-system-prompt <instructions> "Task: <task>"
  *
- * It gets only the agent's tools that are on in the session, and never subagent itself.
+ * It gets only the agent's tools that are on in the session, and never subagent or questionnaire.
  */
 
 import { spawn } from "node:child_process";
@@ -140,7 +140,7 @@ export default function (pi: ExtensionAPI) {
 				: ctx.model && ["--provider", ctx.model.provider, "--model", ctx.model.id, "--thinking", pi.getThinkingLevel()];
 			if (!model) throw new Error("subagent needs a model, and none is selected");
 
-			const active = pi.getActiveTools().filter((name) => name !== "subagent");
+			const active = pi.getActiveTools().filter((name) => name !== "subagent" && name !== "questionnaire");
 			const tools = agent.tools ? agent.tools.filter((name) => active.includes(name)) : active;
 			// The agent works from its task alone: no project files (AGENTS.md, CLAUDE.md) and no skills.
 			const args = ["--mode", "json", "--no-session", "--no-context-files", "--no-skills", ...model];

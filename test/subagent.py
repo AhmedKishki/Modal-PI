@@ -29,8 +29,8 @@ shutil.copy("extensions/subagent.ts", package / "extensions")
 (package / "agents" / "all.md").write_text("---\nname: all\ndescription: Has every tool of the session\n---\nDo the task.\n")
 (package / "agents" / "broken.md").write_text("---\nname: broken\ndescription: Reads pages: then answers\n---\nDo the task.\n")
 (package / "agents" / "empty.md").write_text("---\nname: empty\ndescription: Empty lines\nmodel:\ntools:\n---\nDo the task.\n")
-EXTENSIONS = [str(Path("extensions/web.ts").resolve()), str(package / "extensions" / "subagent.ts"),
-              str(Path("test/scripted-model.ts").resolve())]
+EXTENSIONS = [str(Path("extensions/web.ts").resolve()), str(Path("extensions/questionnaire.ts").resolve()),
+              str(package / "extensions" / "subagent.ts"), str(Path("test/scripted-model.ts").resolve())]
 
 agent_dir = tmp / "agent"
 skill = agent_dir / "skills" / "marker"
@@ -157,9 +157,9 @@ check("L1 empty model and tools lines count as missing",
 
 text, error = subagent("worker", "old mills")
 got = report(text)
-check("W1 worker gets every tool of the session but subagent",
+check("W1 worker gets every tool of the session but subagent and questionnaire",
       not error and {"bash", "read", "edit", "write", "web_search"} <= set(got.get("tools", []))
-      and "subagent" not in got.get("tools", []) and "Reply briefly with what you did" in got.get("system", ""), text)
+      and not {"subagent", "questionnaire"} & set(got.get("tools", [])) and "Reply briefly with what you did" in got.get("system", ""), text)
 
 shutil.rmtree(tmp)
 sys.exit(0 if all(results) else 1)

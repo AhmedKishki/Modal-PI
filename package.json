@@ -11,6 +11,7 @@
 			"./extensions/personality.ts",
 			"./extensions/web.ts",
 			"./extensions/subagent.ts",
+			"./extensions/questionnaire.ts",
 			"./extensions/resources.ts",
 			"./extensions/workspace.ts",
 			"./extensions/navigation.ts",
