@@ -22,7 +22,8 @@ export default function (pi: ExtensionAPI) {
 				const choice = await ctx.ui.select("Quit all Pi sessions and stop everything in pi.slice?", ["cancel", "quit all"], { blockedKind: "permission" });
 				if (choice !== "quit all") return;
 			}
-			const result = await pi.exec("systemctl", ["--user", "--no-block", "stop", "pi.slice"]);
+			// The session's folder, the default cwd, may have been moved or deleted.
+			const result = await pi.exec("systemctl", ["--user", "--no-block", "stop", "pi.slice"], { cwd: "/" });
 			if (shuttingDown) return;
 			if (result.code !== 0) {
 				ctx.ui.notify(`quit-all: ${result.stderr.trim().split("\n").pop() || `exit code ${result.code}`}`, "error");
